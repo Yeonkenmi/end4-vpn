@@ -49,3 +49,16 @@ pub fn inspect(text: &str) -> Result<Report, Problem> {
         external_files: Vec::new(),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looks_like_checks_only_the_first_real_line() {
+        assert!(looks_like("# my server\n\n [Interface] \n"));
+        assert!(looks_like("[PEER]\n"));
+        assert!(!looks_like("client\n[Interface]\n"));
+        assert!(!looks_like("# [Interface]\n"));
+    }
+}

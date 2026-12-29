@@ -55,3 +55,62 @@ fn unknown_command_is_a_usage_error() {
     assert_eq!(code, Some(2));
     assert_eq!(out, "");
 }
+
+#[test]
+fn secrets_never_reach_the_output() {
+    for config in [
+        "[Interface]\nPrivateKey = TOPSECRET\n[Peer]\nPublicKey = X\n",
+        "[Interface]\nPrivateKey = TOPSECRET\nPostUp = TOPSECRET\n",
+        "client\nremote a.example.com\n<key>\nTOPSECRET\n</key>\n",
+        "client\nremote a.example.com\n<key>\nTOPSECRET\n",
+        "TOPSECRET\n",
+    ] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_end4-vpn-helper"))
+            .arg("inspect")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(config.as_bytes())
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        for stream in [output.stdout, output.stderr] {
+            assert!(
+                !String::from_utf8(stream).unwrap().contains("TOPSECRET"),
+                "{config}"
+            );
+        }
+    }
+}
+
+#[test]
+fn many_helpers_can_run_at_once() {
+    let workers: Vec<_> = (0..50)
+        .map(|_| std::thread::spawn(|| run(&["inspect"], b"client\nremote a.example.com\n").0))
+        .collect();
+    for worker in workers {
+        assert_eq!(worker.join().unwrap(), Some(0));
+    }
+}
+
+#[test]
+fn non_english_text_and_utf16_files() {
+    let (code, _) = run(
+        &["inspect"],
+        "# peladen kantor – 東京\nclient\nremote a.example.com\n".as_bytes(),
+    );
+    assert_eq!(code, Some(0));
+
+    let utf16: Vec<u8> = "client\nremote a.example.com\n"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let (code, out) = run(&["inspect"], &utf16);
+    assert_eq!(code, Some(1));
+    assert!(out.contains("not_text"));
+}

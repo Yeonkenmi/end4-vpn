@@ -136,3 +136,32 @@ fn split_words(line: &str) -> Result<Vec<String>, Problem> {
 fn is_space(c: char) -> bool {
     c.is_ascii_whitespace() || c == '\u{b}'
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_words_like_openvpn() {
+        let cases: [(&str, &[&str]); 9] = [
+            ("", &[]),
+            ("   ", &[]),
+            ("remote a 1194", &["remote", "a", "1194"]),
+            ("setenv NAME 'two words'", &["setenv", "NAME", "two words"]),
+            (r#"setenv NAME "a\"b""#, &["setenv", "NAME", "a\"b"]),
+            (r"setenv NAME 'a\b'", &["setenv", "NAME", r"a\b"]),
+            ("dev tun # note", &["dev", "tun"]),
+            ("dev tun ; note", &["dev", "tun"]),
+            ("password a#b", &["password", "a#b"]),
+        ];
+        for (line, want) in cases {
+            assert_eq!(split_words(line).unwrap(), want, "{line}");
+        }
+    }
+
+    #[test]
+    fn unfinished_quote_is_an_error() {
+        assert_eq!(split_words("a 'b"), Err(Problem::UnclosedQuote));
+        assert_eq!(split_words("a \"b"), Err(Problem::UnclosedQuote));
+    }
+}
