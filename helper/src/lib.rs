@@ -2,6 +2,7 @@
 
 pub mod network_manager;
 mod openvpn;
+pub mod profiles;
 mod wireguard;
 
 pub const MAX_SIZE: usize = 1024 * 1024;
@@ -36,6 +37,7 @@ pub enum Problem {
     UnclosedBlock,
     UnclosedQuote,
     BadName,
+    BadLogin,
     /// The option points to a file that is not part of the config.
     NeedsFile(&'static str),
     NoNetworkManager,
@@ -43,6 +45,11 @@ pub enum Problem {
     NoSuchProfile,
     SaveFailed,
     RemoveFailed,
+    Offline,
+    LoginFailed,
+    Unreachable,
+    ConnectFailed,
+    DisconnectFailed,
 }
 
 pub fn inspect(input: &[u8]) -> Result<Report, Problem> {

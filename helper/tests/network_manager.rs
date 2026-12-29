@@ -264,3 +264,149 @@ fn refused_configs_are_not_saved() {
     }
     assert_eq!(count(), 0);
 }
+
+fn own_network_wireguard() -> String {
+    wireguard().replace("0.0.0.0/0, ::/0", "10.0.0.0/8")
+}
+
+fn ok(args: &[&str]) -> String {
+    let (code, out) = helper(args, "");
+    assert_eq!(code, Some(0), "{out}");
+    out
+}
+
+/// The part of `list` that describes one profile.
+fn listed(uuid: &str) -> String {
+    let out = ok(&["list"]);
+    let start = out
+        .find(&format!("{{\"id\":\"{uuid}\""))
+        .unwrap_or_else(|| panic!("{uuid} not in {out}"));
+    out[start..].split('}').next().unwrap().to_owned()
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn login_is_stored_exactly() {
+    sandboxed();
+    let password = r#"p,a=s\s w"d$'é"#;
+    let input = format!("us,er\\x\n{password}\n{}", openvpn("auth-user-pass"));
+    let (code, out) = helper(&["import", "--login", "with-login"], &input);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(!out.contains(password));
+
+    let files = Path::new("/etc/NetworkManager/system-connections")
+        .read_dir()
+        .unwrap();
+    let saved = files
+        .map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap())
+        .find(|text| text.contains("id=with-login\n"))
+        .unwrap();
+    // The keyfile format doubles backslashes
+    assert!(saved.contains("username=us,er\\\\x\n"), "username differs");
+    assert!(
+        saved.contains(&format!("password={}\n", password.replace('\\', "\\\\"))),
+        "password differs"
+    );
+    assert!(saved.contains("password-flags=0\n"));
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn list_describes_profiles() {
+    sandboxed();
+    let odd = r#"a "b":c\d é"#;
+    let vpn = import(&["import", odd], &openvpn(""));
+    let entry = listed(&vpn);
+    assert!(
+        entry.contains(r#""name":"a \"b\":c\\d é","type":"OpenVPN","state":"off""#),
+        "{entry}"
+    );
+    assert!(entry.contains(r#""split_only":true"#), "{entry}");
+
+    let wg = import(&["import", "list-wg"], &own_network_wireguard());
+    assert!(listed(&wg).contains(r#""type":"WireGuard","state":"off","address":"""#));
+    ok(&["connect", &wg]);
+    // NetworkManager fills in the address up to half a second later
+    let mut entry = listed(&wg);
+    for _ in 0..30 {
+        if entry.contains("10.9.0.2") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        entry = listed(&wg);
+    }
+    assert!(
+        entry.contains(r#""state":"on","address":"10.9.0.2""#),
+        "{entry}"
+    );
+    assert!(!entry.contains(r#""last_used":0"#), "{entry}");
+    ok(&["disconnect", &wg]);
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn connecting_one_turns_off_the_other() {
+    sandboxed();
+    let first = import(&["import", "one"], &own_network_wireguard());
+    let second = import(&["import", "two"], &own_network_wireguard());
+    ok(&["connect", &first]);
+    ok(&["connect", &second]);
+    assert!(listed(&first).contains(r#""state":"off""#));
+    assert!(listed(&second).contains(r#""state":"on""#));
+    ok(&["disconnect", &second]);
+    assert!(listed(&second).contains(r#""state":"off""#));
+    // Already off is not an error
+    ok(&["disconnect", &second]);
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn tunnels_made_outside_network_manager_are_left_alone() {
+    sandboxed();
+    let ip = |args: &[&str]| assert!(Command::new("ip").args(args).status().unwrap().success());
+    ip(&["link", "add", "byhand", "type", "wireguard"]);
+    ip(&["addr", "add", "10.77.0.1/32", "dev", "byhand"]);
+    ip(&["link", "set", "byhand", "up"]);
+    std::thread::sleep(std::time::Duration::from_secs(1));
+
+    assert!(!ok(&["list"]).contains("byhand"));
+    let uuid = import(&["import", "beside"], &own_network_wireguard());
+    ok(&["connect", &uuid]);
+    ok(&["disconnect", &uuid]);
+    // Not through /sys, which still shows the network outside the sandbox
+    ip(&["link", "show", "byhand"]);
+    ip(&["link", "del", "byhand"]);
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn connecting_without_a_network_says_so() {
+    sandboxed();
+    let uuid = import(&["import", "no-network"], &openvpn(""));
+    let (code, out) = helper(&["connect", &uuid], "");
+    assert_eq!(code, Some(1));
+    assert!(out.contains("\"offline\""), "{out}");
+    assert!(listed(&uuid).contains(r#""state":"off""#));
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn route_can_be_changed_later() {
+    sandboxed();
+    let uuid = import(&["import", "route"], &openvpn(""));
+    ok(&["route", &uuid, "all"]);
+    assert_eq!(field(&uuid, "ipv4.never-default"), "no");
+    assert!(listed(&uuid).contains(r#""split_only":false"#));
+    ok(&["route", &uuid, "own"]);
+    assert_eq!(field(&uuid, "ipv6.never-default"), "yes");
+}
+
+/// nmcli's editor sometimes claims that a change it just saved is not saved.
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn saving_a_login_works_every_time() {
+    sandboxed();
+    let input = format!("me\nsecret\n{}", openvpn("auth-user-pass"));
+    let failed = (0..40).filter(|_| helper(&["import", "--login", "again"], &input).0 != Some(0));
+    assert_eq!(failed.count(), 0);
+}

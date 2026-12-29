@@ -23,8 +23,31 @@ pub struct Saved {
     pub needs_login: bool,
 }
 
+pub struct Login<'a> {
+    pub user: &'a str,
+    pub password: &'a str,
+}
+
+impl<'a> Login<'a> {
+    /// Takes the login from the first two lines, and returns what follows them.
+    pub fn read(input: &'a [u8]) -> Result<(Self, &'a [u8]), Problem> {
+        let mut parts = input.splitn(3, |&b| b == b'\n');
+        let mut line = || {
+            let text = str::from_utf8(parts.next()?).ok()?;
+            (!text.trim().is_empty() && !text.contains(char::is_control)).then_some(text)
+        };
+        let (user, password) = line().zip(line()).ok_or(Problem::BadLogin)?;
+        Ok((Self { user, password }, parts.next().unwrap_or_default()))
+    }
+}
+
 /// Saves a config as a new profile without connecting it.
-pub fn import(input: &[u8], name: &str, all_traffic: bool) -> Result<Saved, Problem> {
+pub fn import(
+    input: &[u8],
+    name: &str,
+    all_traffic: bool,
+    login: Option<&Login>,
+) -> Result<Saved, Problem> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
         return Err(Problem::BadName);
@@ -61,9 +84,13 @@ pub fn import(input: &[u8], name: &str, all_traffic: bool) -> Result<Saved, Prob
         settings.as_slice(),
     ]
     .concat();
-    if output(&args).is_none() {
+    let finished = login
+        .filter(|_| report.needs_login)
+        .map_or(Ok(()), |login| save_login(&uuid, login))
+        .and_then(|()| output(&args).ok_or(Problem::SaveFailed));
+    if let Err(problem) = finished {
         let _ = remove(&uuid);
-        return Err(Problem::SaveFailed);
+        return Err(problem);
     }
     Ok(Saved {
         uuid,
@@ -120,8 +147,35 @@ fn save_openvpn(input: &[u8], id: &str) -> Result<(), Problem> {
 }
 
 fn save_wireguard(config: &Config, id: &str) -> Result<(), Problem> {
-    // Sent over stdin: command-line arguments are visible to every user on the computer.
-    let mut child = nmcli(&["connection", "edit", "type", "wireguard", "con-name", id])
+    edit(
+        &["type", "wireguard", "con-name", id],
+        &editor_script(config, id),
+    )
+}
+
+fn save_login(uuid: &str, login: &Login) -> Result<(), Problem> {
+    let escape = |text: &str| text.replace('\\', "\\\\").replace(',', "\\,");
+    // Without password-flags=0 the password would be silently dropped.
+    let script = format!(
+        "set vpn.data username={}\nset vpn.data password-flags=0\nset vpn.secrets password={}\nsave persistent\nquit\nyes\n",
+        escape(login.user),
+        escape(login.password)
+    );
+    edit(&["uuid", uuid], &script)?;
+    let data = output(&["-g", "vpn.data", "connection", "show", "uuid", uuid]);
+    data.filter(|data| data.contains("password-flags = 0"))
+        .map(|_| ())
+        .ok_or(Problem::SaveFailed)
+}
+
+/// Runs nmcli's editor. The script goes over stdin: command-line arguments are visible to every
+/// user on the computer.
+///
+/// Right after saving, the editor can still think there are unsaved changes and ask before it
+/// quits. Scripts end with "yes" for that, so success here does not prove anything was saved:
+/// callers have to look.
+fn edit(target: &[&str], script: &str) -> Result<(), Problem> {
+    let mut child = nmcli(&[&["connection", "edit"], target].concat())
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -130,9 +184,8 @@ fn save_wireguard(config: &Config, id: &str) -> Result<(), Problem> {
     let sent = child
         .stdin
         .take()
-        .map(|mut stdin| stdin.write_all(editor_script(config, id).as_bytes()));
-    let finished = child.wait();
-    match (sent, finished) {
+        .map(|mut stdin| stdin.write_all(script.as_bytes()));
+    match (sent, child.wait()) {
         (Some(Ok(())), Ok(status)) if status.success() => Ok(()),
         _ => Err(Problem::SaveFailed),
     }
@@ -216,6 +269,7 @@ fn editor_script(config: &Config, id: &str) -> String {
     lines.extend([
         "save persistent".to_owned(),
         "quit".to_owned(),
+        "yes".to_owned(),
         String::new(),
     ]);
     lines.join("\n")
@@ -229,21 +283,21 @@ fn join_networks(networks: &[(IpAddr, u8)], separator: &str) -> String {
     items.join(separator)
 }
 
-fn nmcli(args: &[&str]) -> Command {
+pub(crate) fn nmcli(args: &[&str]) -> Command {
     let mut command = Command::new("nmcli");
     command.env("LC_ALL", "C").args(args).stdin(Stdio::null());
     command
 }
 
 /// What nmcli printed, or nothing if it failed.
-fn output(args: &[&str]) -> Option<String> {
+pub(crate) fn output(args: &[&str]) -> Option<String> {
     let Output { status, stdout, .. } = nmcli(args).output().ok()?;
     status
         .success()
         .then(|| String::from_utf8_lossy(&stdout).trim().to_owned())
 }
 
-fn is_uuid(text: &str) -> bool {
+pub(crate) fn is_uuid(text: &str) -> bool {
     text.len() == 36 && text.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 

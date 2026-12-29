@@ -131,3 +131,28 @@ fn remove_only_accepts_a_uuid() {
     assert_eq!(code, Some(1));
     assert!(out.contains("no_such_profile"), "{out}");
 }
+
+#[test]
+fn profile_commands_only_accept_a_uuid() {
+    for args in [["connect", "--help"], ["disconnect", "HTB"]] {
+        let (code, out) = run(&args, b"");
+        assert_eq!(code, Some(1));
+        assert!(out.contains("no_such_profile"), "{out}");
+    }
+    assert_eq!(run(&["route", "HTB", "sideways"], b"").0, Some(2));
+}
+
+#[test]
+fn login_needs_both_lines() {
+    for input in [
+        "",
+        "user",
+        "\npass\nclient\nremote a\n",
+        "user\n\nclient\nremote a\n",
+        "us\ter\npass\nclient\nremote a\n",
+    ] {
+        let (code, out) = run(&["import", "--login", "x"], input.as_bytes());
+        assert_eq!(code, Some(1), "{input:?}");
+        assert!(out.contains("bad_login"), "{out}");
+    }
+}
