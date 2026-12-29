@@ -1,0 +1,10 @@
+[package]
+name = "end4-vpn-helper"
+version = "0.1.0"
+edition = "2024"
+description = "Checks VPN configs before they are handed to NetworkManager"
+publish = false
+
+[profile.release]
+strip = true
+lto = true

@@ -11,3 +11,5 @@ prototype/shots/*
 
 __pycache__/
 PLAN.md
+
+helper/target/
