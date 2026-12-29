@@ -63,6 +63,22 @@ check "and changes nothing" same "$work/clean" "$ii"
 check "installs" install
 check "adds the tile" [ "$(tiles)" = 1 ]
 check "helper runs" bash -c "printf 'client\nremote a.example.com\n' | '$ii/scripts/vpn/end4-vpn-helper' inspect | grep -q openvpn"
+# NetworkManager lists an OpenVPN connection before the Wi-Fi it runs over
+mkdir "$work/bin"
+cat >"$work/bin/nmcli" <<'SH'
+#!/bin/sh
+case "$*" in
+*TYPE,NAME*) printf 'vpn:work\n802-11-wireless:My Wi-Fi\ntun:tun0\n' ;;
+*) printf 'work\nMy Wi-Fi\ntun0\n' ;;
+esac
+SH
+chmod +x "$work/bin/nmcli"
+network_name() {
+    local command
+    command=$(sed -n '/id: updateNetworkName/,/}/s/.*command: //p' "$ii/services/Network.qml" | jq -r '.[2]')
+    PATH="$work/bin:$PATH" sh -c "$command"
+}
+check "Internet tile keeps the Wi-Fi name while a VPN is on" [ "$(network_name)" = "My Wi-Fi" ]
 snapshot
 check "installs again" install
 check "a second install changes nothing" same "$work/before" "$ii"

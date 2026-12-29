@@ -42,7 +42,7 @@ To move or resize the tile, click the pencil in the sidebar, like with any other
 Everything goes into `~/.config/quickshell/ii`:
 
 - New files: the service, the tile, the dialog, and the helper in `scripts/vpn/`.
-- A few added lines in four end4 files, listed in [`installer/end4.patch`](installer/end4.patch).
+- Small changes in five end4 files, listed in [`installer/end4.patch`](installer/end4.patch).
 
 It also adds the tile to `~/.config/illogical-impulse/config.json`. The original end4 files are kept in `~/.local/state/end4-vpn/original/`. If your end4 version is too different for the patch, the installer stops and changes nothing.
 
@@ -61,7 +61,7 @@ git pull
 ./uninstall.sh
 ```
 
-This takes the added files and lines out again. Your VPN profiles stay in NetworkManager. To delete those too, do it in the dialog before you uninstall.
+This undoes all of these changes. Your VPN profiles stay in NetworkManager. To delete those too, do it in the dialog before you uninstall.
 
 ## How it works
 

@@ -36,6 +36,7 @@ VpnTest {
         () => { if (!button("Save").enabled) return false; click(button("Save")); },
         () => { if (!row("wg")) return false; click(toggle("wg")); },
         () => { if (!Vpn.active?.address) return false; check("tile shows the connected VPN", vpnTile().statusText === "wg" && vpnTile().toggled); shoot("dialog"); click(button("Done")); },
+        () => { check("Internet tile doesn't show the VPN", Network.networkName !== "wg"); },
         () => { if (dialog()) return false; shoot("tile"); },
         () => { click(vpnTile(), 20); },
         () => { if (Vpn.active) return false; check("tile icon turns the VPN off", vpnTile().statusText === "Not connected"); click(vpnTile(), 20); },

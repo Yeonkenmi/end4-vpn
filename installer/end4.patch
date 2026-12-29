@@ -107,3 +107,14 @@
          }
      }
  
+--- a/services/Network.qml
++++ b/services/Network.qml
+@@ -221,7 +221,7 @@
+ 
+     Process {
+         id: updateNetworkName
+-        command: ["sh", "-c", "nmcli -t -f NAME c show --active | head -1"]
++        command: ["sh", "-c", "nmcli -t -f TYPE,NAME c show --active | grep -vE '^(vpn|wireguard|tun):' | head -1 | cut -d: -f2-"]
+         running: true
+         stdout: SplitParser {
+             onRead: data => {
