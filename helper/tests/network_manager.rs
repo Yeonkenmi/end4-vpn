@@ -404,16 +404,160 @@ fn connecting_without_a_network_says_so() {
     assert!(listed(&uuid).contains(r#""state":"off""#));
 }
 
+const CONFIGS: &str = "/root/.local/share/end4-vpn/configs";
+
+fn stored(uuid: &str) -> std::path::PathBuf {
+    Path::new(CONFIGS).join(uuid)
+}
+
+fn exists(uuid: &str) -> bool {
+    !field(uuid, "connection.id").is_empty()
+}
+
+/// Edits a profile and returns its UUID afterwards.
+fn edit(args: &[&str], input: &str) -> String {
+    import(&[&["edit"], args].concat(), input)
+}
+
 #[test]
 #[ignore = "needs tests/sandbox.sh"]
-fn route_can_be_changed_later() {
+fn the_config_is_kept_exactly_and_privately() {
+    use std::os::unix::fs::PermissionsExt;
     sandboxed();
-    let uuid = import(&["import", "route"], &openvpn(""));
-    ok(&["route", &uuid, "all"]);
+    let config = openvpn("# \"my\" é\\ note\r\n\tauth SHA256");
+    let uuid = import(&["import", "kept"], &config);
+
+    let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o777;
+    assert_eq!(std::fs::read_to_string(stored(&uuid)).unwrap(), config);
+    assert_eq!(mode(&stored(&uuid)), 0o600);
+    assert_eq!(mode(Path::new(CONFIGS)), 0o700);
+    let out = ok(&["config", &uuid]);
+    assert!(
+        out.contains(r#"# \"my\" é\\ note\u000d\u000a\u0009auth SHA256\u000a"#),
+        "{out}"
+    );
+
+    ok(&["remove", &uuid]);
+    assert!(!stored(&uuid).exists());
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn name_and_route_change_in_place() {
+    sandboxed();
+    let config = openvpn("");
+    let uuid = import(&["import", "before"], &config);
+    assert_eq!(edit(&["--all-traffic", &uuid, "after"], &config), uuid);
+    assert_eq!(field(&uuid, "connection.id"), "after");
     assert_eq!(field(&uuid, "ipv4.never-default"), "no");
     assert!(listed(&uuid).contains(r#""split_only":false"#));
-    ok(&["route", &uuid, "own"]);
+    assert_eq!(edit(&[&uuid, "after"], &config), uuid);
     assert_eq!(field(&uuid, "ipv6.never-default"), "yes");
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn a_new_config_replaces_the_old_one() {
+    sandboxed();
+    let before = files_in(CERTS);
+    let old = import(&["import", "replace"], &openvpn(""));
+    let config = openvpn("").replace("192.0.2.1", "192.0.2.99");
+    let new = edit(&[&old, "replaced"], &config);
+
+    assert!(field(&new, "vpn.data").contains("remote = 192.0.2.99:1337"));
+    assert_eq!(field(&new, "connection.id"), "replaced");
+    assert_eq!(field(&new, "connection.autoconnect"), "no");
+    assert_eq!(std::fs::read_to_string(stored(&new)).unwrap(), config);
+    assert!(!exists(&old));
+    assert!(!stored(&old).exists());
+    assert_eq!(files_in(CERTS), before + 1);
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn a_refused_edit_changes_nothing() {
+    sandboxed();
+    let uuid = import(&["import", "stays"], &openvpn(""));
+    let data = field(&uuid, "vpn.data");
+    for (name, config, error) in [
+        ("other", openvpn("up /tmp/x"), "blocked"),
+        ("other", "hello".to_owned(), "unrecognized"),
+        ("other", openvpn("auth-user-pass"), "bad_login"),
+        (" ", openvpn(""), "bad_name"),
+    ] {
+        let (code, out) = helper(&["edit", &uuid, name], &config);
+        assert_eq!(code, Some(1));
+        assert!(out.contains(error), "{out}");
+    }
+    assert_eq!(field(&uuid, "connection.id"), "stays");
+    assert_eq!(field(&uuid, "vpn.data"), data);
+    assert!(stored(&uuid).exists());
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn a_profile_that_is_on_is_not_edited() {
+    sandboxed();
+    let uuid = import(&["import", "busy"], &own_network_wireguard());
+    ok(&["connect", &uuid]);
+    let (code, out) = helper(&["edit", &uuid, "renamed"], "");
+    ok(&["disconnect", &uuid]);
+    assert_eq!(code, Some(1));
+    assert!(out.contains("still_on"), "{out}");
+    assert_eq!(field(&uuid, "connection.id"), "busy");
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn a_new_config_keeps_the_saved_login() {
+    sandboxed();
+    let secrets = |uuid: &str| {
+        let get = |what| {
+            let args = [
+                "--escape",
+                "no",
+                "-s",
+                "-g",
+                what,
+                "connection",
+                "show",
+                uuid,
+            ];
+            let output = Command::new("nmcli").args(args).output().unwrap();
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let data = get("vpn.data");
+        let user = data.split("username = ").nth(1).unwrap().to_owned();
+        (user, get("vpn.secrets"))
+    };
+    let config = openvpn("auth-user-pass");
+    let input = format!("us, er\\x = y\np\\,a=s\\s, w\"d:é \n{config}");
+    let old = import(&["import", "--login", "login-kept"], &input);
+    let before = secrets(&old);
+    let config = config.replace("192.0.2.1", "192.0.2.99");
+    let new = edit(&[&old, "login-kept"], &config);
+    assert_ne!(old, new);
+    assert_eq!(secrets(&new), before);
+
+    // And a new login replaces it without touching the rest
+    let same = edit(
+        &["--login", &new, "login-kept"],
+        &format!("me\nother\n{config}"),
+    );
+    assert_eq!(same, new);
+    assert_eq!(secrets(&new), ("me\n".into(), "password = other\n".into()));
+    assert!(field(&new, "vpn.data").contains("remote = 192.0.2.99:1337"));
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn profiles_from_before_can_still_be_renamed() {
+    sandboxed();
+    let uuid = import(&["import", "older"], &own_network_wireguard());
+    std::fs::remove_file(stored(&uuid)).unwrap();
+    assert_eq!(ok(&["config", &uuid]), "{\"ok\":true,\"config\":\"\"}\n");
+    assert_eq!(edit(&[&uuid, "newer"], ""), uuid);
+    assert_eq!(field(&uuid, "connection.id"), "newer");
 }
 
 /// nmcli's editor sometimes claims that a change it just saved is not saved.

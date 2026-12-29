@@ -1,6 +1,7 @@
 use std::io::{self, Read};
 use std::process::ExitCode;
 
+use end4_vpn_helper::configs;
 use end4_vpn_helper::network_manager::{self, Login, Saved};
 use end4_vpn_helper::profiles::{self, Profile, State};
 use end4_vpn_helper::{Kind, MAX_SIZE, Problem, Report, inspect};
@@ -11,7 +12,10 @@ const USAGE: &str = "usage: end4-vpn-helper inspect < config
        end4-vpn-helper list
        end4-vpn-helper connect UUID
        end4-vpn-helper disconnect UUID
-       end4-vpn-helper route UUID own|all
+       end4-vpn-helper config UUID
+           prints the config, private keys included
+       end4-vpn-helper edit [--all-traffic] [--login] UUID NAME < config
+           an empty config keeps the old one
        end4-vpn-helper remove UUID";
 
 fn main() -> ExitCode {
@@ -32,8 +36,20 @@ fn main() -> ExitCode {
         ["list"] => Ok(profiles::list().map(|list| list_json(&list))),
         ["connect", uuid] => Ok(done(profiles::connect(uuid))),
         ["disconnect", uuid] => Ok(done(profiles::disconnect(uuid))),
-        ["route", uuid, "own"] => Ok(done(profiles::set_route(uuid, false))),
-        ["route", uuid, "all"] => Ok(done(profiles::set_route(uuid, true))),
+        ["config", uuid] => Ok(configs::read(uuid)
+            .map(|config| format!("{{\"ok\":true,\"config\":{}}}", json_string(&config)))),
+        ["edit", options @ .., uuid, name]
+            if options
+                .iter()
+                .all(|o| ["--all-traffic", "--login"].contains(o)) =>
+        {
+            let has = |option| options.contains(&option);
+            read_config().map(|input| {
+                let (login, config) = split_login(&input, has("--login"))?;
+                network_manager::edit(uuid, config, name, has("--all-traffic"), login.as_ref())
+                    .map(|uuid| format!("{{\"ok\":true,\"uuid\":\"{uuid}\"}}"))
+            })
+        }
         ["remove", uuid] => Ok(done(network_manager::remove(uuid))),
         _ => {
             eprintln!("{USAGE}");
@@ -67,12 +83,7 @@ fn read_config() -> io::Result<Vec<u8>> {
 }
 
 fn import(input: &[u8], name: &str, all_traffic: bool, login: bool) -> Result<String, Problem> {
-    let (login, config) = if login {
-        let (login, config) = Login::read(input)?;
-        (Some(login), config)
-    } else {
-        (None, input)
-    };
+    let (login, config) = split_login(input, login)?;
     let Saved { uuid, needs_login } =
         network_manager::import(config, name, all_traffic, login.as_ref())?;
     Ok(format!(
@@ -80,11 +91,19 @@ fn import(input: &[u8], name: &str, all_traffic: bool, login: bool) -> Result<St
     ))
 }
 
+fn split_login(input: &[u8], login: bool) -> Result<(Option<Login<'_>>, &[u8]), Problem> {
+    if !login {
+        return Ok((None, input));
+    }
+    let (login, config) = Login::read(input)?;
+    Ok((Some(login), config))
+}
+
 fn done(result: Result<(), Problem>) -> Result<String, Problem> {
     result.map(|()| "{\"ok\":true}".to_owned())
 }
 
-// Apart from profile names, every string printed below is a constant from this program or a
+// Apart from profile names and the answer to `config`, every string printed below is a constant from this program or a
 // checked value, never text from the config, so no key can leak into the output.
 
 fn list_json(list: &[Profile]) -> String {

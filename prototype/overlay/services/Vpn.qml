@@ -19,6 +19,7 @@ Singleton {
     property string saveError: ""
     signal saved()
     property var draft: null
+    property var stored: null
 
     readonly property var active: profiles.find(p => p.state === "on") ?? null
     readonly property var pending: profiles.find(p => p.state === "connecting") ?? null
@@ -53,9 +54,13 @@ Singleton {
     }
 
     function refresh() {}
-    function pickFile() { draft = { name: "picked", text: "[Interface]\nPrivateKey = EXAMPLE\n" }; }
+    function pickFile(editId) { draft = { editId: editId, name: "picked", text: "[Interface]\nPrivateKey = EXAMPLE\n" }; }
     function explain(answer) { return Translation.tr("Not an OpenVPN or WireGuard config"); }
-    function setSplitOnly(id, splitOnly) { patch(id, { splitOnly: splitOnly }); }
+    function openConfig(id) { stored = { id: id, text: profiles.find(p => p.id === id)?.config ?? "" }; }
+    function edit(id, name, text, user, password, splitOnly) {
+        patch(id, Object.assign({ name: name, splitOnly: splitOnly }, text ? { config: text } : {}));
+        saved();
+    }
 
     function inspect(text) {
         if (text.trim().length === 0) inspection = null;
@@ -66,7 +71,7 @@ Singleton {
 
     function add(name, text, user, password) {
         const type = text.includes("[Interface]") ? "WireGuard" : "OpenVPN";
-        profiles = [...profiles, { id: `${name}-${Date.now()}`, name: name, type: type, state: "off", address: "", error: "", splitOnly: type === "OpenVPN" }];
+        profiles = [...profiles, { id: `${name}-${Date.now()}`, name: name, config: text, type: type, state: "off", address: "", error: "", splitOnly: type === "OpenVPN" }];
         saved();
     }
 

@@ -9,7 +9,8 @@ WindowDialog {
     id: root
     backgroundHeight: 560
     property bool adding: false
-    Component.onCompleted: if (Vpn.draft) adding = true
+    property var editing: null // The profile in the form, or null for a new one
+    Component.onCompleted: if (Vpn.draft) openForm(Vpn.draft.editId)
     property string confirmId: "" // The profile that is about to be deleted
     readonly property alias menu: menu
     property alias importView: importLoader.item
@@ -26,6 +27,11 @@ WindowDialog {
     function contains(item) {
         while (item && item !== focusArea) item = item.parent;
         return item === focusArea;
+    }
+
+    function openForm(id) {
+        editing = Vpn.profiles.find(p => p.id === id) ?? null;
+        adding = true;
     }
 
     function tabStops(item) {
@@ -54,11 +60,12 @@ WindowDialog {
         z: 1
         dialogWidth: root.backgroundWidth
         dialogHeight: root.backgroundHeight
+        onEditRequested: id => root.openForm(id)
         onDeleteRequested: id => root.confirmId = id
     }
 
     WindowDialogTitle {
-        text: root.adding ? Translation.tr("Add VPN") : Translation.tr("VPN")
+        text: root.adding ? (root.editing ? Translation.tr("Edit VPN") : Translation.tr("Add VPN")) : Translation.tr("VPN")
     }
     WindowDialogSeparator {
         visible: !Vpn.pending || root.adding
@@ -79,6 +86,7 @@ WindowDialog {
         Layout.fillWidth: true
         Layout.fillHeight: true
         sourceComponent: VpnImportView {
+            editing: root.editing
             onDone: root.adding = false
         }
     }
@@ -156,7 +164,7 @@ WindowDialog {
         visible: !root.adding
         VpnButton {
             buttonText: Translation.tr("Add VPN")
-            onClicked: root.adding = true
+            onClicked: root.openForm("")
         }
         Item { Layout.fillWidth: true }
         VpnButton {

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use crate::wireguard::{self, Config};
-use crate::{Kind, Problem, inspect};
+use crate::{Kind, Problem, configs, inspect};
 
 /// Marks the temporary names, and with them the certificate files nmcli unpacks.
 const PREFIX: &str = "e4vpn-";
@@ -48,10 +48,7 @@ pub fn import(
     all_traffic: bool,
     login: Option<&Login>,
 ) -> Result<Saved, Problem> {
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
-        return Err(Problem::BadName);
-    }
+    let name = check_name(name)?;
     let report = inspect(input)?;
     if let Some(option) = report.external_files.first() {
         return Err(Problem::NeedsFile(option));
@@ -75,9 +72,7 @@ pub fn import(
 
     let mut settings = vec!["connection.id", name, "connection.autoconnect", "no"];
     if report.kind == Kind::OpenVpn {
-        let own_network_only = if all_traffic { "no" } else { "yes" };
-        settings.extend(["ipv4.never-default", own_network_only]);
-        settings.extend(["ipv6.never-default", own_network_only]);
+        settings.extend(route(all_traffic));
     }
     let args = [
         &["connection", "modify", "uuid", &uuid],
@@ -87,7 +82,8 @@ pub fn import(
     let finished = login
         .filter(|_| report.needs_login)
         .map_or(Ok(()), |login| save_login(&uuid, login))
-        .and_then(|()| output(&args).ok_or(Problem::SaveFailed));
+        .and_then(|()| output(&args).ok_or(Problem::SaveFailed))
+        .and_then(|_| configs::save(&uuid, input).map_err(|_| Problem::SaveFailed));
     if let Err(problem) = finished {
         let _ = remove(&uuid);
         return Err(problem);
@@ -98,11 +94,89 @@ pub fn import(
     })
 }
 
-/// Deletes a profile and the certificate files that were unpacked for it.
-pub fn remove(uuid: &str) -> Result<(), Problem> {
-    if !is_uuid(uuid) {
+/// Changes a profile that is off, and returns its UUID, which is new if the config changed.
+///
+/// An empty config means the old one stays. Without a login the saved one stays.
+pub fn edit(
+    uuid: &str,
+    config: &[u8],
+    name: &str,
+    all_traffic: bool,
+    login: Option<&Login>,
+) -> Result<String, Problem> {
+    let name = check_name(name)?;
+    check_off(uuid)?;
+    if config.is_empty() || config == configs::read(uuid)?.as_bytes() {
+        if let Some(login) = login {
+            save_login(uuid, login)?;
+        }
+        let mut args = vec!["connection", "modify", "uuid", uuid, "connection.id", name];
+        let kind = output(&["-g", "connection.type", "connection", "show", "uuid", uuid]);
+        if kind.as_deref() == Some("vpn") {
+            args.extend(route(all_traffic));
+        }
+        return output(&args)
+            .map(|_| uuid.to_owned())
+            .ok_or(Problem::SaveFailed);
+    }
+
+    // The old profile only goes once the new one is there
+    let saved = if login.is_none() && inspect(config)?.needs_login {
+        let (user, password) = saved_login(uuid).ok_or(Problem::BadLogin)?;
+        let login = Login {
+            user: &user,
+            password: &password,
+        };
+        import(config, name, all_traffic, Some(&login))?
+    } else {
+        import(config, name, all_traffic, login)?
+    };
+    match remove(uuid) {
+        Err(problem) if exists(uuid) => {
+            let _ = remove(&saved.uuid);
+            Err(problem)
+        }
+        _ => Ok(saved.uuid),
+    }
+}
+
+fn check_name(name: &str) -> Result<&str, Problem> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
+        return Err(Problem::BadName);
+    }
+    Ok(name)
+}
+
+fn route(all_traffic: bool) -> [&'static str; 4] {
+    let own_network_only = if all_traffic { "no" } else { "yes" };
+    [
+        "ipv4.never-default",
+        own_network_only,
+        "ipv6.never-default",
+        own_network_only,
+    ]
+}
+
+fn exists(uuid: &str) -> bool {
+    output(&["-g", "connection.uuid", "connection", "show", "uuid", uuid]).is_some()
+}
+
+/// The sidebar checks this too, but the VPN may have been turned on in a terminal since.
+fn check_off(uuid: &str) -> Result<(), Problem> {
+    if !is_uuid(uuid) || !exists(uuid) {
         return Err(Problem::NoSuchProfile);
     }
+    let state = output(&["-g", "GENERAL.STATE", "connection", "show", "uuid", uuid]);
+    if state.is_some_and(|state| ["activating", "activated"].contains(&state.as_str())) {
+        return Err(Problem::StillOn);
+    }
+    Ok(())
+}
+
+/// Deletes a profile, its config, and the certificate files that were unpacked for it.
+pub fn remove(uuid: &str) -> Result<(), Problem> {
+    check_off(uuid)?;
     let data = output(&[
         "--escape",
         "no",
@@ -114,17 +188,14 @@ pub fn remove(uuid: &str) -> Result<(), Problem> {
         uuid,
     ])
     .ok_or(Problem::NoSuchProfile)?;
-    // The sidebar checks this too, but the VPN may have been turned on in a terminal since.
-    let state = output(&["-g", "GENERAL.STATE", "connection", "show", "uuid", uuid]);
-    if state.is_some_and(|state| ["activating", "activated"].contains(&state.as_str())) {
-        return Err(Problem::StillOn);
-    }
     output(&["connection", "delete", "uuid", uuid]).ok_or(Problem::RemoveFailed)?;
 
+    // One that can't be deleted should not keep the others
+    let mut result = configs::delete(uuid);
     for file in certificate_files(&data) {
-        fs::remove_file(file).map_err(|_| Problem::RemoveFailed)?;
+        result = result.and(fs::remove_file(file));
     }
-    Ok(())
+    result.map_err(|_| Problem::RemoveFailed)
 }
 
 fn save_openvpn(input: &[u8], id: &str) -> Result<(), Problem> {
@@ -152,7 +223,7 @@ fn save_openvpn(input: &[u8], id: &str) -> Result<(), Problem> {
 }
 
 fn save_wireguard(config: &Config, id: &str) -> Result<(), Problem> {
-    edit(
+    run_editor(
         &["type", "wireguard", "con-name", id],
         &editor_script(config, id),
     )
@@ -166,11 +237,45 @@ fn save_login(uuid: &str, login: &Login) -> Result<(), Problem> {
         escape(login.user),
         escape(login.password)
     );
-    edit(&["uuid", uuid], &script)?;
+    run_editor(&["uuid", uuid], &script)?;
     let data = output(&["-g", "vpn.data", "connection", "show", "uuid", uuid]);
     data.filter(|data| data.contains("password-flags = 0"))
         .map(|_| ())
         .ok_or(Problem::SaveFailed)
+}
+
+/// The username and password NetworkManager has for a profile.
+fn saved_login(uuid: &str) -> Option<(String, String)> {
+    let read = |what| {
+        let args = ["--escape", "no", "-s", "-g", what];
+        let result = nmcli(&[&args[..], &["connection", "show", "uuid", uuid]].concat()).output();
+        String::from_utf8(result.ok()?.stdout).ok()
+    };
+    let user = option(&read("vpn.data")?, "username")?;
+    let password = option(&read("vpn.secrets")?, "password")?;
+    Some((user, password))
+}
+
+/// Finds one value in `a = 1, b = 2`. A comma inside a value is written as `\,`, and a backslash
+/// as `\\` where it could be mistaken for the start of that.
+fn option(list: &str, name: &str) -> Option<String> {
+    let mut entries = vec![String::new()];
+    let mut chars = list.strip_suffix('\n').unwrap_or(list).chars().peekable();
+    while let Some(c) = chars.next() {
+        let next = chars.peek().copied();
+        match (c, next) {
+            ('\\', Some('\\' | ',')) => entries.last_mut()?.extend(chars.next()),
+            (',', Some(' ')) => {
+                chars.next();
+                entries.push(String::new());
+            }
+            _ => entries.last_mut()?.push(c),
+        }
+    }
+    entries
+        .iter()
+        .find_map(|entry| entry.strip_prefix(name)?.strip_prefix(" = "))
+        .map(str::to_owned)
 }
 
 /// Runs nmcli's editor. The script goes over stdin: command-line arguments are visible to every
@@ -179,7 +284,7 @@ fn save_login(uuid: &str, login: &Login) -> Result<(), Problem> {
 /// Right after saving, the editor can still think there are unsaved changes and ask before it
 /// quits. Scripts end with "yes" for that, so success here does not prove anything was saved:
 /// callers have to look.
-fn edit(target: &[&str], script: &str) -> Result<(), Problem> {
+fn run_editor(target: &[&str], script: &str) -> Result<(), Problem> {
     let mut child = nmcli(&[&["connection", "edit"], target].concat())
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -306,12 +411,15 @@ pub(crate) fn is_uuid(text: &str) -> bool {
     text.len() == 36 && text.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 
-/// Files named in `vpn.data`, limited to ones an import by this program created.
-fn certificate_files(vpn_data: &str) -> Vec<PathBuf> {
-    let Some(data_home) = std::env::var_os("XDG_DATA_HOME")
+pub(crate) fn data_home() -> Option<PathBuf> {
+    std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))
-    else {
+}
+
+/// Files named in `vpn.data`, limited to ones an import by this program created.
+fn certificate_files(vpn_data: &str) -> Vec<PathBuf> {
+    let Some(data_home) = data_home() else {
         return Vec::new();
     };
     let folder = data_home.join("networkmanagement/certificates/nm-openvpn");
@@ -353,5 +461,21 @@ impl PrivateFolder {
 impl Drop for PrivateFolder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::option;
+
+    #[test]
+    fn options_keep_commas_and_backslashes() {
+        let list = "ca = /x, username = us\\, er\\x = y\n";
+        assert_eq!(option(list, "username").unwrap(), r"us, er\x = y");
+        assert_eq!(option("password = a \n", "password").unwrap(), "a ");
+        let list = r"password = a\\\,b\\, x = 1";
+        assert_eq!(option(list, "password").unwrap(), r"a\,b\");
+        assert_eq!(option("cert-pass = x", "pass"), None);
+        assert_eq!(option("", "password"), None);
     }
 }

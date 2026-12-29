@@ -21,7 +21,7 @@ VpnTest {
         () => {}, () => {}, () => {}, () => {}, () => {},
         () => { check("connected", Vpn.active?.name === "first"); check("tile shows the profile", tile.statusText === "first" && tile.toggled); rightClick(row("first")); },
         // A VPN that is on can't be deleted
-        () => { check("right click opens the menu", menuItem("Delete") !== null); check("delete is off while the VPN is on", !menuItem("Delete").enabled); check("and the menu says why", find(i => i.text === "Turn this VPN off first", menu()) !== null); key(Qt.Key_Escape); },
+        () => { check("right click opens the menu", menuItem("Delete") !== null); check("edit and delete are off while the VPN is on", !menuItem("Edit").enabled && !menuItem("Delete").enabled); check("and the menu says why", find(i => i.text === "Turn this VPN off first", menu()) !== null); key(Qt.Key_Escape); },
         () => { check("escape closes only the menu", !menu() && dialog() !== null && app.dialogShown); Vpn.add("second", "[Interface]", "", ""); },
         () => { click(toggle("second")); },
         () => { check("only one VPN at a time", !toggle("first").checked && toggle("second").checked); click(toggle("second")); },
@@ -30,17 +30,31 @@ VpnTest {
         () => {
             const box = find(i => i.objectName === "vpnMenuBox", menu()), corner = box.mapToItem(dialog(), 0, 0);
             check("menu stays inside the dialog", corner.x >= (dialog().width - dialog().backgroundWidth) / 2 && corner.x + box.width <= (dialog().width + dialog().backgroundWidth) / 2);
-            check("WireGuard has no route switch", find(i => i.activeColor !== undefined, menu()) === null);
             click(menuItem("Delete"));
         },
         () => { check("menu closes", !menu()); check("delete asks first", row("second") !== null && button("Cancel") !== null); click(button("Cancel")); },
         () => { check("cancel keeps the profile", row("second") !== null && !button("Cancel")); rightClick(row("second")); },
         () => { click(row("first"), 60); },
         () => { check("a click next to the menu only closes it", !menu() && dialog() !== null); click(row("first"), 60); },
-        () => { check("left click opens the menu too", menuItem("Delete") !== null); const route = find(i => i.activeColor !== undefined, menu()); check("OpenVPN has the route switch", route?.checked === true); click(route); },
-        () => { check("route switch works", !row("first").profile.splitOnly); key(Qt.Key_Escape); },
+        () => { check("left click opens the menu too", menuItem("Delete") !== null); click(menuItem("Edit")); },
+        // Editing
+        () => {
+            const form = dialog().importView;
+            check("edit shows the saved name and config", form?.profileName === "first" && form.configText.startsWith("client\nremote vpn"));
+            check("the saved login can stay", field("Username") !== null && button("Save").enabled);
+            check("everything fits", button("Save").mapToItem(dialog(), 0, button("Save").height).y <= (dialog().height + dialog().backgroundHeight) / 2);
+            field("Username").text = "x";
+        },
+        () => { check("half a login can't be saved", !button("Save").enabled); field("Username").text = ""; dialog().importView.configText = "hello"; },
+        () => { check("a bad config can't be saved", !button("Save").enabled); dialog().importView.configText = "client\nremote other.example.com\n"; dialog().importView.profileName = "renamed"; click(find(i => i.activeColor !== undefined, dialog().importView)); },
+        () => { check("no login fields without a login", !field("Username")); click(button("Save")); },
+        () => { check("edit saves the name and route", row("renamed") !== null && !row("first") && !row("renamed").profile.splitOnly); check("and the config", row("renamed").profile.config.includes("other.example.com")); rightClick(row("second")); },
+        () => { click(menuItem("Edit")); },
+        () => { check("WireGuard has no route switch", find(i => i.activeColor !== undefined, dialog().importView) === null); dialog().importView.profileName = "no"; click(button("Cancel")); },
+        () => { check("cancel changes nothing", row("second") !== null); Vpn.edit(row("renamed").profile.id, "first", "", "", "", true); },
         () => { row("second").forceActiveFocus(Qt.TabFocusReason); key(Qt.Key_Menu); },
         () => { check("menu key opens the menu", menuItem("Delete") !== null); key(Qt.Key_Tab); },
+        () => { key(Qt.Key_Tab); },
         () => { check("tab stays inside the menu", area.Window.activeFocusItem === menuItem("Delete")); key(Qt.Key_Space); },
         () => { check("cancel has the focus first", area.Window.activeFocusItem === button("Cancel")); },
         () => { click(button("Delete")); },

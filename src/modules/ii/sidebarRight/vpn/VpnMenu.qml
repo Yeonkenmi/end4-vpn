@@ -8,12 +8,15 @@ import QtQuick.Layouts
 Item {
     id: root
     objectName: "vpnMenu"
+    required property real dialogWidth
+    required property real dialogHeight
     property string profileId: ""
     property Item row: null
     // The profile can change or disappear while the menu is open
     readonly property var profile: Vpn.profiles.find(p => p.id === profileId) ?? null
     readonly property bool isOff: profile?.state === "off" || profile?.state === "error"
 
+    signal editRequested(string id)
     signal deleteRequested(string id)
 
     visible: profile !== null
@@ -31,8 +34,39 @@ Item {
         profileId = "";
         row?.forceActiveFocus();
     }
-    required property real dialogWidth
-    required property real dialogHeight
+    function choose(request) {
+        const id = profileId;
+        close();
+        request(id);
+    }
+
+    component Entry: MenuButton {
+        id: entry
+        property string symbol
+        property color colText: Appearance.m3colors.m3onSurface
+        Layout.fillWidth: true
+        enabled: root.isOff
+        contentItem: RowLayout {
+            anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
+            spacing: 10
+            MaterialSymbol {
+                text: entry.symbol
+                iconSize: Appearance.font.pixelSize.larger
+                color: entry.colText
+            }
+            StyledText {
+                Layout.fillWidth: true
+                text: entry.buttonText
+                font.pixelSize: Appearance.font.pixelSize.small
+                color: entry.colText
+            }
+        }
+        VpnFocusRing {
+            anchors.leftMargin: 4
+            anchors.rightMargin: 4
+            radius: Appearance.rounding.small
+        }
+    }
 
     Keys.onEscapePressed: close()
 
@@ -50,7 +84,7 @@ Item {
     Rectangle {
         id: box
         objectName: "vpnMenuBox"
-        width: 250
+        width: 200
         implicitHeight: items.implicitHeight + 16
         height: implicitHeight
         radius: Appearance.rounding.small
@@ -67,57 +101,16 @@ Item {
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 8 }
             spacing: 0
 
-            RowLayout {
-                // WireGuard configs already say which addresses go through the VPN
-                visible: root.profile?.type === "OpenVPN"
-                Layout.margins: 8
-                Layout.leftMargin: 14
-                Layout.rightMargin: 14
-                spacing: 10
-                StyledText {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Appearance.font.pixelSize.small
-                    color: Appearance.m3colors.m3onSurface
-                    text: Translation.tr("Only use for the VPN's own network")
-                }
-                VpnSwitch {
-                    checked: root.profile?.splitOnly ?? false
-                    Accessible.name: Translation.tr("Only use for the VPN's own network")
-                    onToggled: Vpn.setSplitOnly(root.profileId, checked)
-                }
+            Entry {
+                buttonText: Translation.tr("Edit")
+                symbol: "edit"
+                onClicked: root.choose(root.editRequested)
             }
-
-            MenuButton {
-                id: deleteButton
-                Layout.fillWidth: true
-                enabled: root.isOff
+            Entry {
                 buttonText: Translation.tr("Delete")
-                contentItem: RowLayout {
-                    anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
-                    spacing: 10
-                    MaterialSymbol {
-                        text: "delete"
-                        iconSize: Appearance.font.pixelSize.larger
-                        color: Appearance.colors.colError
-                    }
-                    StyledText {
-                        Layout.fillWidth: true
-                        text: deleteButton.buttonText
-                        font.pixelSize: Appearance.font.pixelSize.small
-                        color: Appearance.colors.colError
-                    }
-                }
-                onClicked: {
-                    const id = root.profileId;
-                    root.close();
-                    root.deleteRequested(id);
-                }
-                VpnFocusRing {
-                    anchors.leftMargin: 4
-                    anchors.rightMargin: 4
-                    radius: Appearance.rounding.small
-                }
+                symbol: "delete"
+                colText: Appearance.colors.colError
+                onClicked: root.choose(root.deleteRequested)
             }
 
             StyledText {

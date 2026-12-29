@@ -7,10 +7,10 @@ A VPN tile and dialog for the right sidebar of [end-4's Hyprland dots](https://g
 ## What it does
 
 - Adds a VPN from a pasted config or a `.ovpn` / `.conf` file, and asks for a username and password only if the config needs them.
-- Deletes a VPN from its menu: click or right-click it in the dialog. It has to be off first.
+- Edits a VPN's name and config, or deletes it: click or right-click it in the dialog. It has to be off first.
 - Keeps one VPN on at a time. Switching to another turns off the first.
 - Never connects by itself, not even after a reboot.
-- Sends only the VPN's own network through OpenVPN by default. A switch in the VPN's menu changes that. WireGuard follows `AllowedIPs`.
+- Sends only the VPN's own network through OpenVPN by default. A switch under Edit changes that. WireGuard follows `AllowedIPs`.
 - Shows VPNs you connect or disconnect in a terminal through NetworkManager. An `openvpn` you started by hand is left alone, and the dialog tells you it is running.
 
 ## Requirements
@@ -78,8 +78,11 @@ A VPN config can run programs on your computer. The helper refuses OpenVPN optio
 
 Keys and passwords go to the helper and to `nmcli` over stdin or through a temporary file only you can read, never as command arguments. They are not logged, and error messages name the option that is wrong, not its value. NetworkManager then stores them the way it stores Wi-Fi passwords. Certificates and keys from an OpenVPN config go to `~/.local/share/networkmanagement/certificates/nm-openvpn/`, and are deleted together with the profile.
 
+The text of each config is kept in `~/.local/share/end4-vpn/configs/`, so you can edit it later. It includes the private key, and only your user can open it. Deleting the VPN in the dialog deletes it too. `./uninstall.sh` leaves it, like the VPN profiles.
+
 ## Limits
 
+- A VPN that was added before Edit existed, or with another program, can be renamed, but its config box is empty until you paste one.
 - An OpenVPN config has to include its certificates. One that points to separate files is refused.
 - WireGuard's `FwMark`, and any `Table` other than `auto`, are refused because NetworkManager would treat them differently.
 - The tile is only for the Android-style quick toggles, which end4 uses by default. The classic style doesn't show it.

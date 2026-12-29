@@ -39,7 +39,8 @@ Singleton {
     property var inspection: null // { ok, type, needs_login, error, detail }
     property bool saving: false
     property string saveError: ""
-    property var draft: null // { name, text } from the file picker, until the add view takes it
+    property var draft: null // { name, text, editId } from the file picker, until the view takes it
+    property var stored: null // { id, text } while a profile is edited. text is empty if none was kept
     signal saved()
 
     function connect(id) {
@@ -79,14 +80,6 @@ Singleton {
         });
     }
 
-    function setSplitOnly(id, splitOnly) {
-        const wasOn = active?.id === id;
-        run(["route", id, splitOnly ? "own" : "all"], "", answer => {
-            if (!answer.ok) fail(id, answer);
-            else if (wasOn) connect(id); // Routes only change on a new connection
-        });
-    }
-
     function inspect(text) {
         inspection = null;
         saveError = "";
@@ -96,17 +89,34 @@ Singleton {
     }
 
     function add(name, text, user, password) {
+        save("import", [name], text, user, password);
+    }
+
+    // An empty text keeps the config, and an empty user keeps the login
+    function edit(id, name, text, user, password, splitOnly) {
+        if (failedId === id) failedId = "";
+        save("edit", [...(splitOnly ? [] : ["--all-traffic"]), id, name], text, user, password);
+    }
+
+    function save(command, args, text, user, password) {
         const login = user.length > 0;
         saveError = "";
         saving = true;
-        run(["import", ...(login ? ["--login"] : []), name], (login ? `${user}\n${password}\n` : "") + text, answer => {
+        run([command, ...(login ? ["--login"] : []), ...args], (login ? `${user}\n${password}\n` : "") + text, answer => {
             saving = false;
             if (answer.ok) saved();
             else saveError = explain(answer);
         });
     }
 
-    function pickFile() {
+    function openConfig(id) {
+        run(["config", id], "", answer => {
+            stored = { id: id, text: answer.config ?? "" };
+        });
+    }
+
+    function pickFile(editId) {
+        picker.editId = editId;
         picker.running = true;
     }
 
@@ -266,6 +276,7 @@ Singleton {
 
     Process {
         id: picker
+        property string editId: ""
         command: ["kdialog", "--title", Translation.tr("Choose a VPN config"), "--getopenfilename", Quickshell.env("HOME"), "VPN (*.ovpn *.conf)"]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -280,7 +291,7 @@ Singleton {
         id: pickedFile
         printErrors: false
         onLoaded: {
-            root.draft = { name: path.split("/").pop().replace(/\.(ovpn|conf)$/i, ""), text: text() };
+            root.draft = { name: path.split("/").pop().replace(/\.(ovpn|conf)$/i, ""), text: text(), editId: picker.editId };
             // The sidebar closes when the file picker takes the focus
             GlobalStates.sidebarRightOpen = true;
         }

@@ -139,7 +139,11 @@ fn profile_commands_only_accept_a_uuid() {
         assert_eq!(code, Some(1));
         assert!(out.contains("no_such_profile"), "{out}");
     }
-    assert_eq!(run(&["route", "HTB", "sideways"], b"").0, Some(2));
+    for args in [&["config", "../x"][..], &["edit", "../x", "name"]] {
+        let (code, out) = run(args, b"");
+        assert_eq!(code, Some(1));
+        assert!(out.contains("no_such_profile"), "{out}");
+    }
 }
 
 #[test]

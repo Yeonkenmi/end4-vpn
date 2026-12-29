@@ -18,7 +18,7 @@ ShellRoot {
     readonly property string test: Quickshell.env("VPN_TEST") || ""
     property bool dialogShown: !scene.startsWith("tile")
 
-    readonly property var lab: ({ id: "lab", name: "lab-vpn", type: "OpenVPN", state: "off", address: "", error: "", splitOnly: true })
+    readonly property var lab: ({ id: "lab", name: "lab-vpn", config: scene === "edit-old" ? "" : "client\ndev tun\nproto udp\nremote vpn.example.com 1194\nauth-user-pass\ncipher AES-256-GCM\n", type: "OpenVPN", state: "off", address: "", error: "", splitOnly: true })
     readonly property var server: ({ id: "server", name: "my-server", type: "WireGuard", state: "off", address: "", error: "", splitOnly: false })
 
     Component.onCompleted: {
@@ -121,6 +121,7 @@ ShellRoot {
                     item.show = true;
                     item.forceActiveFocus();
                     if (shell.scene.startsWith("menu")) Qt.callLater(() => item.menu.open("lab", item, 120, 200));
+                    if (shell.scene.startsWith("edit")) Qt.callLater(() => item.openForm("lab"));
                     if (shell.scene === "delete") item.confirmId = "lab";
                     if (shell.scene.startsWith("add")) {
                         item.adding = true;

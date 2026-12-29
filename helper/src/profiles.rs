@@ -91,16 +91,6 @@ pub fn disconnect(uuid: &str) -> Result<(), Problem> {
     }
 }
 
-/// Chooses between all traffic and only the VPN's own network, from the next connection on.
-pub fn set_route(uuid: &str, all_traffic: bool) -> Result<(), Problem> {
-    check(uuid)?;
-    let own = if all_traffic { "no" } else { "yes" };
-    let settings = ["ipv4.never-default", own, "ipv6.never-default", own];
-    output(&[&["connection", "modify", "uuid", uuid], settings.as_slice()].concat())
-        .map(|_| ())
-        .ok_or(Problem::SaveFailed)
-}
-
 /// Whether openvpn runs on its own, for example from a terminal.
 pub fn manual_openvpn() -> bool {
     let Ok(processes) = fs::read_dir("/proc") else {

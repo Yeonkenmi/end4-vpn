@@ -1,5 +1,6 @@
 //! Reads a VPN config and decides whether it is safe to hand to NetworkManager.
 
+pub mod configs;
 pub mod network_manager;
 mod openvpn;
 pub mod profiles;
