@@ -4,8 +4,6 @@ A VPN tile and dialog for the right sidebar of [end-4's Hyprland dots](https://g
 
 ![VPN tile and dialog in the dark theme](prototype/shots/overview-dark.png)
 
-> **Not installable yet.** The dialog, the service, and the helper work and are tested, but the installer that adds them to the sidebar is still being written. See [Install](#install) for what you can already try.
-
 ## What it does
 
 - Adds a VPN from a pasted config or a `.ovpn` / `.conf` file, and asks for a username and password only if the config needs them.
@@ -21,36 +19,49 @@ A VPN tile and dialog for the right sidebar of [end-4's Hyprland dots](https://g
 - `networkmanager-openvpn`, for OpenVPN configs
 - `kdialog`, for the file picker
 - `rust`, to build the helper
+- `git` and `jq`, for the installer
 
 ```bash
-sudo pacman -S --needed networkmanager networkmanager-openvpn kdialog rust
+sudo pacman -S --needed networkmanager networkmanager-openvpn kdialog rust git jq
 ```
 
 ## Install
 
-The installer is not in this repository yet. Until then you can look at the dialog, and use the helper from a terminal.
-
-Open the dialog in its own window, with fake data. It runs in a temporary copy of your shell and changes nothing:
-
 ```bash
 git clone https://github.com/Yeonkenmi/end4-vpn.git
 cd end4-vpn
-prototype/run.sh
+./install.sh
 ```
 
-Build the helper and add a real VPN:
+Run it as your normal user, without `sudo`. Then open the right sidebar: the VPN tile comes after your other tiles. Click its icon to switch the last used VPN on or off, or its text to open the dialog. If the tile isn't there yet, click the reload button at the top of the sidebar.
+
+To move or resize the tile, click the pencil in the sidebar, like with any other tile.
+
+### What it changes
+
+Everything goes into `~/.config/quickshell/ii`:
+
+- New files: the service, the tile, the dialog, and the helper in `scripts/vpn/`.
+- A few added lines in four end4 files, listed in [`installer/end4.patch`](installer/end4.patch).
+
+It also adds the tile to `~/.config/illogical-impulse/config.json`. The original end4 files are kept in `~/.local/state/end4-vpn/original/`. If your end4 version is too different for the patch, the installer stops and changes nothing.
+
+### Update
+
+An end4 update can put its own files back, and the tile disappears. Run `./install.sh` again. For a new version of end4-vpn:
 
 ```bash
-cargo build --release --manifest-path helper/Cargo.toml
-helper/target/release/end4-vpn-helper import my-vpn < my-vpn.ovpn
-nmcli connection up my-vpn
+git pull
+./install.sh
 ```
 
-Remove it again, with the `uuid` that `import` printed:
+### Uninstall
 
 ```bash
-helper/target/release/end4-vpn-helper remove UUID
+./uninstall.sh
 ```
+
+This takes the added files and lines out again. Your VPN profiles stay in NetworkManager. To delete those too, do it in the dialog before you uninstall.
 
 ## How it works
 
@@ -70,15 +81,23 @@ Keys and passwords go to the helper and to `nmcli` over stdin or through a tempo
 
 - An OpenVPN config has to include its certificates. One that points to separate files is refused.
 - WireGuard's `FwMark`, and any `Table` other than `auto`, are refused because NetworkManager would treat them differently.
+- The tile is only for the Android-style quick toggles, which end4 uses by default. The classic style doesn't show it.
 - Tested on one computer so far.
 
 ## Development
 
 ```
-src/          sidebar files: the service and the dialog
+src/          sidebar files: the service, the tile, and the dialog
+installer/    the end4 patch, shared installer code, and the installer tests
 helper/       the Rust program
 prototype/    the dialog in its own window, and the UI tests
 docs/         the diagram above
+```
+
+See the dialog in its own window, with fake data, in a temporary copy of your shell:
+
+```bash
+prototype/run.sh
 ```
 
 Run every check:
