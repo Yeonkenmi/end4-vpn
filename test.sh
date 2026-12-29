@@ -9,7 +9,10 @@
 #   functional UI, usability, accessibility
 #                  prototype/overlay/VpnUiTest.qml, in the current theme and a light one
 #
-# Not covered yet: end-to-end and acceptance tests against a real VPN. The dialog still uses fake data.
+#   system         helper/tests/network_manager.rs, against a real NetworkManager in a sandbox
+#
+# Not covered yet: end-to-end and acceptance tests against a real VPN server. The dialog still
+# uses fake data.
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 logs=$(mktemp -d)
@@ -27,7 +30,8 @@ report() { # name, exit status, log
 }
 
 helper() {
-    cd helper && cargo fmt --check && cargo clippy --quiet --all-targets --locked -- -D warnings && cargo test --quiet --locked
+    cd helper && cargo fmt --check && cargo clippy --quiet --all-targets --locked -- -D warnings && cargo test --quiet --locked &&
+        tests/sandbox.sh cargo test --quiet --offline --locked --test network_manager -- --ignored --test-threads=1
 }
 
 leaks() {
@@ -51,7 +55,7 @@ if command -v qs >/dev/null && command -v xvfb-run >/dev/null; then
     COLORS=$PWD/prototype/themes/light.json ui >"$logs/ui-light" 2>&1 & light_job=$!
 fi
 
-wait "$helper_job"; report "helper: format, lint, unit, integration, security, performance" $? "$logs/helper"
+wait "$helper_job"; report "helper: format, lint, unit, integration, security, performance, system" $? "$logs/helper"
 wait "$leaks_job"; report "no VPN configs or private keys in git" $? "$logs/leaks"
 if [ -n "${ui_job:-}" ]; then
     wait "$ui_job"; report "dialog: current theme" $? "$logs/ui"

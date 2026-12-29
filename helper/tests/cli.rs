@@ -114,3 +114,20 @@ fn non_english_text_and_utf16_files() {
     assert_eq!(code, Some(1));
     assert!(out.contains("not_text"));
 }
+
+#[test]
+fn bad_names_are_refused_before_anything_is_saved() {
+    let config = b"client\nremote a.example.com\n";
+    for name in ["", "   ", "two\nlines", &"x".repeat(65)] {
+        let (code, out) = run(&["import", name], config);
+        assert_eq!(code, Some(1), "{name:?}");
+        assert!(out.contains("bad_name"), "{out}");
+    }
+}
+
+#[test]
+fn remove_only_accepts_a_uuid() {
+    let (code, out) = run(&["remove", "--help"], b"");
+    assert_eq!(code, Some(1));
+    assert!(out.contains("no_such_profile"), "{out}");
+}

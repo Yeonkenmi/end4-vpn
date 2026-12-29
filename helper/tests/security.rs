@@ -3,7 +3,19 @@
 use end4_vpn_helper::{Problem, inspect};
 
 const OVPN: &str = "client\ndev tun\nremote vpn.example.com 1194 udp\n<ca>\nFAKE\n</ca>\nverb 3\n";
-const WG: &str = "[Interface]\nPrivateKey = FAKE\n\n[Peer]\nPublicKey = FAKE\n";
+
+fn wg() -> String {
+    let key = "A".repeat(43) + "=";
+    format!(
+        "[Interface]
+PrivateKey = {key}
+Address = 10.0.0.2/32
+
+[Peer]
+PublicKey = {key}
+"
+    )
+}
 
 /// Small fixed-seed generator, so a failure can be repeated.
 struct Random(u64);
@@ -20,9 +32,17 @@ impl Random {
 #[test]
 fn damaged_configs_never_crash() {
     let mut random = Random(0x5eed);
+    let wireguard = wg();
+    assert!(inspect(wireguard.as_bytes()).is_ok());
     let special = b"<>/[]\"'\\#;-=\n\r\t \0\xff";
     for round in 0..50_000 {
-        let mut bytes = if round % 2 == 0 { OVPN } else { WG }.as_bytes().to_vec();
+        let mut bytes = if round % 2 == 0 {
+            OVPN
+        } else {
+            wireguard.as_str()
+        }
+        .as_bytes()
+        .to_vec();
         for _ in 0..=random.below(8) {
             let at = random.below(bytes.len());
             match random.below(3) {
