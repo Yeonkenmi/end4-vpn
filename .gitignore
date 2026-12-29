@@ -1,0 +1,12 @@
+# Real VPN configs and keys: never commit these
+*.ovpn
+*.conf
+*.key
+*.pem
+*.p12
+
+# Regenerate with prototype/run.sh; only the overviews are kept
+prototype/shots/*
+!prototype/shots/overview-*.png
+
+__pycache__/
