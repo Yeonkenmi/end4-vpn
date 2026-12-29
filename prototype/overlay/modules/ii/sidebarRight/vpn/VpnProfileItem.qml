@@ -16,6 +16,11 @@ DialogListItem {
     onClicked: expanded = !expanded
     onExpandedChanged: confirmingDelete = false
 
+    VpnFocusRing {
+        anchors.margins: 4
+        radius: Appearance.rounding.small
+    }
+
     contentItem: ColumnLayout {
         anchors {
             fill: parent
@@ -60,7 +65,7 @@ DialogListItem {
                 }
             }
 
-            StyledSwitch {
+            VpnSwitch {
                 checked: root.isOn || root.isConnecting
                 Accessible.name: Translation.tr("Connect %1").arg(root.profile.name)
                 onToggled: {
@@ -81,7 +86,7 @@ DialogListItem {
                 color: Appearance.colors.colOnSurfaceVariant
                 text: Translation.tr("Only use for the VPN's own network")
             }
-            StyledSwitch {
+            VpnSwitch {
                 checked: root.profile.splitOnly
                 Accessible.name: Translation.tr("Only use for the VPN's own network")
                 onToggled: Vpn.patch(root.profile.id, { splitOnly: checked })
@@ -102,12 +107,12 @@ DialogListItem {
                 Layout.fillWidth: true
                 visible: !root.confirmingDelete
             }
-            DialogButton {
+            VpnButton {
                 visible: root.confirmingDelete
                 buttonText: Translation.tr("Cancel")
                 onClicked: root.confirmingDelete = false
             }
-            DialogButton {
+            VpnButton {
                 buttonText: Translation.tr("Delete")
                 colEnabled: Appearance.colors.colError
                 onClicked: {

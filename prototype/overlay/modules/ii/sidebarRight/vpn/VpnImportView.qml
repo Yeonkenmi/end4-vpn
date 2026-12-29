@@ -29,7 +29,7 @@ ColumnLayout {
             color: Appearance.colors.colOnSurfaceVariant
             text: Translation.tr("Paste a config")
         }
-        DialogButton {
+        VpnButton {
             buttonText: Translation.tr("Choose file")
             onClicked: configField.text = "[Interface]\nPrivateKey = EXAMPLE\n" // Prototype: stands in for the file picker
         }
@@ -90,11 +90,11 @@ ColumnLayout {
 
     WindowDialogButtonRow {
         Item { Layout.fillWidth: true }
-        DialogButton {
+        VpnButton {
             buttonText: Translation.tr("Cancel")
             onClicked: root.done()
         }
-        DialogButton {
+        VpnButton {
             buttonText: Translation.tr("Save")
             enabled: root.detected !== null && nameField.text.trim().length > 0
                 && (!root.detected.needsLogin || (userField.text.length > 0 && passwordField.text.length > 0))
