@@ -94,6 +94,7 @@ ShellRoot {
                     ButtonGroup {
                         spacing: 6
                         AndroidQuickToggleButton {
+                            id: vpnTile
                             buttonIndex: 0
                             buttonData: ({ type: "vpn" })
                             expandedSize: true
@@ -138,6 +139,16 @@ ShellRoot {
                     }
                 }
             }
+        }
+    }
+
+    LazyLoader {
+        active: Quickshell.env("VPN_TEST") === "1"
+        VpnUiTest {
+            parent: window.contentItem
+            area: canvas
+            tile: vpnTile
+            app: shell
         }
     }
 
