@@ -24,10 +24,12 @@ export VPN_SCENE=${1:-list}
 export XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache"
 
 if [ -n "${2:-}" ] || [ "${VPN_TEST:-}" = 1 ]; then
-    # Virtual screen, cut off from the running desktop
+    # Virtual screen, cut off from the running desktop.
+    # Each run starts from its own high number: -a alone picks the same one when two runs start
+    # together, and -d can take over the display of the running desktop.
     [ -n "${2:-}" ] && export VPN_SHOT=$(realpath -m "$2")
     env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE QT_QPA_PLATFORM=xcb \
-        xvfb-run -a -s "-screen 0 1280x900x24" qs -p "$work/ii"
+        xvfb-run -a -n "$((1000 + $$ % 10000))" -s "-screen 0 1280x900x24" qs -p "$work/ii"
 else
     qs -p "$work/ii"
 fi
