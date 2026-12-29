@@ -10,9 +10,9 @@
 #                  prototype/overlay/VpnUiTest.qml, in the current theme and a light one
 #
 #   system         helper/tests/network_manager.rs, against a real NetworkManager in a sandbox
+#   end-to-end     prototype/overlay/VpnSystemTest.qml: dialog, service, helper, NetworkManager
 #
-# Not covered yet: end-to-end and acceptance tests against a real VPN server. The dialog still
-# uses fake data.
+# Not covered: a real VPN server and the file picker. Try those by hand (acceptance).
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 logs=$(mktemp -d)
@@ -30,8 +30,11 @@ report() { # name, exit status, log
 }
 
 helper() {
-    cd helper && cargo fmt --check && cargo clippy --quiet --all-targets --locked -- -D warnings && cargo test --quiet --locked &&
-        tests/sandbox.sh cargo test --quiet --offline --locked --test network_manager -- --ignored --test-threads=1
+    cd helper && cargo fmt --check && cargo clippy --quiet --all-targets --locked -- -D warnings && cargo test --quiet --locked
+}
+
+system() {
+    cd helper && tests/sandbox.sh cargo test --quiet --offline --locked --test network_manager -- --ignored --test-threads=1
 }
 
 leaks() {
@@ -41,25 +44,32 @@ leaks() {
 
 ui() {
     local log
-    log=$(VPN_TEST=1 timeout 60 prototype/run.sh 2>&1)
+    log=$(VPN_TEST=${1:-ui} timeout 80 "${@:2}" prototype/run.sh 2>&1)
     grep -oE '(PASS|FAIL|DONE) .*' <<<"$log"
     grep -q 'DONE failures=0$' <<<"$log" && return 0
     tail -n 15 <<<"$log"
     return 1
 }
 
+# Built first, so the jobs below don't wait for each other's build
+(cd helper && cargo build --quiet --locked --all-targets) || { echo "Do not push yet."; exit 1; }
+
 helper >"$logs/helper" 2>&1 & helper_job=$!
+system >"$logs/system" 2>&1 & system_job=$!
 leaks >"$logs/leaks" 2>&1 & leaks_job=$!
 if command -v qs >/dev/null && command -v xvfb-run >/dev/null; then
     ui >"$logs/ui" 2>&1 & ui_job=$!
     COLORS=$PWD/prototype/themes/light.json ui >"$logs/ui-light" 2>&1 & light_job=$!
+    ui system helper/tests/sandbox.sh >"$logs/e2e" 2>&1 & e2e_job=$!
 fi
 
-wait "$helper_job"; report "helper: format, lint, unit, integration, security, performance, system" $? "$logs/helper"
+wait "$helper_job"; report "helper: format, lint, unit, integration, security, performance" $? "$logs/helper"
+wait "$system_job"; report "helper with a real NetworkManager (sandbox)" $? "$logs/system"
 wait "$leaks_job"; report "no VPN configs or private keys in git" $? "$logs/leaks"
 if [ -n "${ui_job:-}" ]; then
     wait "$ui_job"; report "dialog: current theme" $? "$logs/ui"
     wait "$light_job"; report "dialog: light theme" $? "$logs/ui-light"
+    wait "$e2e_job"; report "dialog to NetworkManager, end to end (sandbox)" $? "$logs/e2e"
 else
     echo "FAILED  dialog: needs quickshell (qs) and xvfb-run"
     failed=1

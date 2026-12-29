@@ -9,8 +9,10 @@ WindowDialog {
     id: root
     backgroundHeight: 560
     property bool adding: false
-    property string expandId: "" // Prototype only: expands one row for screenshots
+    property string expandId: "" // Opens one row from the start
     property alias importView: importLoader.item
+
+    onShowChanged: if (show) Vpn.refresh() // openvpn in a terminal starts without NetworkManager noticing
 
     // Keep Tab inside the dialog instead of letting it reach the tiles behind it
     readonly property Item focusedItem: Window.activeFocusItem
@@ -71,6 +73,12 @@ WindowDialog {
         visible: !root.adding && Vpn.manualTunnel
         Layout.fillWidth: true
         text: Translation.tr("OpenVPN is already running from a terminal. Stop it there before connecting here.")
+    }
+
+    NoticeBox {
+        visible: !root.adding && Vpn.problem.length > 0
+        Layout.fillWidth: true
+        text: Vpn.problem
     }
 
     ColumnLayout {

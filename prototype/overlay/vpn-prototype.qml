@@ -15,6 +15,7 @@ ShellRoot {
     id: shell
     readonly property string scene: Quickshell.env("VPN_SCENE") || "list"
     readonly property string shot: Quickshell.env("VPN_SHOT") || ""
+    readonly property string test: Quickshell.env("VPN_TEST") || ""
     property bool dialogShown: !scene.startsWith("tile")
 
     readonly property var lab: ({ id: "lab", name: "lab-vpn", type: "OpenVPN", state: "off", address: "", error: "", splitOnly: true })
@@ -22,6 +23,7 @@ ShellRoot {
 
     Component.onCompleted: {
         MaterialThemeLoader.reapplyTheme();
+        if (test === "system") return; // real data
         const labIs = extra => [Object.assign({}, lab, extra), server];
         Vpn.lastId = "lab";
         if (scene === "empty" || scene === "tile-empty") Vpn.profiles = [];
@@ -143,8 +145,18 @@ ShellRoot {
     }
 
     LazyLoader {
-        active: Quickshell.env("VPN_TEST") === "1"
+        active: shell.test === "ui"
         VpnUiTest {
+            parent: window.contentItem
+            area: canvas
+            tile: vpnTile
+            app: shell
+        }
+    }
+
+    LazyLoader {
+        active: shell.test === "system"
+        VpnSystemTest {
             parent: window.contentItem
             area: canvas
             tile: vpnTile
