@@ -40,7 +40,7 @@ Singleton {
     property bool saving: false
     property string saveError: ""
     property var draft: null // { name, text, editId } from the file picker, until the view takes it
-    property var stored: null // { id, text } while a profile is edited. text is empty if none was kept
+    property var stored: null // { id, text } while a profile is edited. text is empty if it can't be shown
     signal saved()
 
     function connect(id) {

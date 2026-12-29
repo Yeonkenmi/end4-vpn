@@ -67,7 +67,7 @@ ColumnLayout {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Appearance.colors.colOnSurfaceVariant
-            text: root.editing && Vpn.stored?.text === "" ? Translation.tr("The config of this VPN wasn't kept. Paste one to replace it.")
+            text: root.editing && Vpn.stored?.text === "" ? Translation.tr("The config of this VPN can't be shown. Paste one to replace it.")
                 : root.editing ? Translation.tr("Config") : Translation.tr("Paste a config")
         }
         VpnButton {

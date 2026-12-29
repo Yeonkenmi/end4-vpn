@@ -13,7 +13,7 @@ const USAGE: &str = "usage: end4-vpn-helper inspect < config
        end4-vpn-helper connect UUID
        end4-vpn-helper disconnect UUID
        end4-vpn-helper config UUID
-           prints the config, private keys included
+           prints the config, or one rebuilt from the profile, private keys included
        end4-vpn-helper edit [--all-traffic] [--login] UUID NAME < config
            an empty config keeps the old one
        end4-vpn-helper remove UUID";

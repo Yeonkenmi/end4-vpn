@@ -82,7 +82,7 @@ The text of each config is kept in `~/.local/share/end4-vpn/configs/`, so you ca
 
 ## Limits
 
-- A VPN that was added before Edit existed, or with another program, can be renamed, but its config box is empty until you paste one.
+- For a VPN that was added before Edit existed, or with another program, Edit shows a config rebuilt from its NetworkManager settings. Comments in the original file are gone.
 - An OpenVPN config has to include its certificates. One that points to separate files is refused.
 - WireGuard's `FwMark`, and any `Table` other than `auto`, are refused because NetworkManager would treat them differently.
 - The tile is only for the Android-style quick toggles, which end4 uses by default. The classic style doesn't show it.

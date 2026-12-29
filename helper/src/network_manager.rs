@@ -246,19 +246,25 @@ fn save_login(uuid: &str, login: &Login) -> Result<(), Problem> {
 
 /// The username and password NetworkManager has for a profile.
 fn saved_login(uuid: &str) -> Option<(String, String)> {
-    let read = |what| {
-        let args = ["--escape", "no", "-s", "-g", what];
-        let result = nmcli(&[&args[..], &["connection", "show", "uuid", uuid]].concat()).output();
-        String::from_utf8(result.ok()?.stdout).ok()
-    };
-    let user = option(&read("vpn.data")?, "username")?;
-    let password = option(&read("vpn.secrets")?, "password")?;
+    let user = option(&show(uuid, "vpn.data")?, "username")?;
+    let password = option(&show(uuid, "vpn.secrets")?, "password")?;
     Some((user, password))
+}
+
+/// Settings of a profile exactly as nmcli prints them, one per line, secrets included.
+pub(crate) fn show(uuid: &str, settings: &str) -> Option<String> {
+    let options = ["--escape", "no", "-s", "-g", settings];
+    let args = [&options[..], &["connection", "show", "uuid", uuid]].concat();
+    let result = nmcli(&args).output().ok()?;
+    result
+        .status
+        .success()
+        .then(|| String::from_utf8(result.stdout).ok())?
 }
 
 /// Finds one value in `a = 1, b = 2`. A comma inside a value is written as `\,`, and a backslash
 /// as `\\` where it could be mistaken for the start of that.
-fn option(list: &str, name: &str) -> Option<String> {
+pub(crate) fn option(list: &str, name: &str) -> Option<String> {
     let mut entries = vec![String::new()];
     let mut chars = list.strip_suffix('\n').unwrap_or(list).chars().peekable();
     while let Some(c) = chars.next() {

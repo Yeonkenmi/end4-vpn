@@ -549,15 +549,117 @@ fn a_new_config_keeps_the_saved_login() {
     assert!(field(&new, "vpn.data").contains("remote = 192.0.2.99:1337"));
 }
 
+/// The `config` answer as text, without going through helper(): it holds the private key.
+fn config(uuid: &str) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_end4-vpn-helper"))
+        .args(["config", uuid])
+        .output()
+        .unwrap();
+    let out = String::from_utf8(output.stdout).unwrap();
+    let text = out.strip_prefix(r#"{"ok":true,"config":""#).unwrap();
+    text.strip_suffix("\"}\n")
+        .unwrap()
+        .replace("\\u000a", "\n")
+        .replace("\\\"", "\"")
+        .replace("\\\\", "\\")
+}
+
+/// A profile from before configs were kept.
+fn import_old(name: &str, text: &str) -> String {
+    let uuid = import(&["import", name], text);
+    std::fs::remove_file(stored(&uuid)).unwrap();
+    uuid
+}
+
 #[test]
 #[ignore = "needs tests/sandbox.sh"]
-fn profiles_from_before_can_still_be_renamed() {
+fn an_older_openvpn_config_is_rebuilt_without_changing_it() {
     sandboxed();
-    let uuid = import(&["import", "older"], &own_network_wireguard());
-    std::fs::remove_file(stored(&uuid)).unwrap();
-    assert_eq!(ok(&["config", &uuid]), "{\"ok\":true,\"config\":\"\"}\n");
+    let block = |name: &str| {
+        format!("<{name}>\n-----BEGIN {name}-----\n{name}\n-----END {name}-----\n</{name}>\n")
+    };
+    let blocks = ["ca", "cert", "key"].map(block).concat();
+    let options = "client\ndev tun\nproto tcp\nremote a.example.com 1337\nremote b.example.com 1338 udp\n\
+        remote-cert-tls server\ncomp-lzo\ncipher AES-128-CBC\ndata-ciphers-fallback AES-128-CBC\n\
+        data-ciphers AES-256-CBC:AES-128-CBC\ntls-cipher \"DEFAULT:@SECLEVEL=0\"\nauth SHA256\n\
+        reneg-sec 0\ntun-mtu 1400\nmssfix 1300\nfloat\nping 10\nping-restart 60\nremote-random\n\
+        tls-version-min 1.2\nverify-x509-name server name\nroute 10.5.0.0 255.255.0.0\n";
+    for (name, extra) in [
+        (
+            "old-auth",
+            format!("key-direction 1\n{}", block("tls-auth")),
+        ),
+        ("old-crypt", block("tls-crypt")),
+        ("old-login", "auth-user-pass\n".to_owned()),
+    ] {
+        let old = import_old(name, &format!("{options}{extra}{blocks}"));
+        let text = config(&old);
+        assert!(text.contains("-----BEGIN key-----\nkey\n"), "{text}");
+        assert!(!text.contains("/root/"), "{text}");
+        for ours in ["script-security", "\nuser ", "\ngroup "] {
+            assert!(!text.contains(ours), "{text}");
+        }
+
+        // Importing it again gives the same profile, apart from the names of the certificate files
+        let new = import(&["import", name], &text);
+        let settings = |uuid: &str| {
+            let data = field(uuid, "vpn.data");
+            let id = data.split("e4vpn-").nth(1).unwrap()[..8].to_owned();
+            let files = ["ca", "cert", "key", "tls-auth", "tls-crypt"]
+                .map(|part| std::fs::read_to_string(format!("{CERTS}/e4vpn-{id}-{part}.pem")).ok());
+            (data.replace(&id, ""), files, field(uuid, "ipv4.routes"))
+        };
+        assert_eq!(settings(&new), settings(&old));
+        // Saving it unchanged leaves the profile alone
+        assert_eq!(edit(&[&old, name], &text), old);
+    }
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn an_older_wireguard_config_is_rebuilt_without_changing_it() {
+    sandboxed();
+    let second = format!(
+        "[Peer]\nPublicKey = {}\nEndpoint = [2001:db8::1]:51821\nAllowedIPs = 10.8.0.0/16\n",
+        key("q")
+    );
+    let full = wireguard().replace("MTU = 1380", "MTU = 1380\nListenPort = 51999") + &second;
+    let small = format!(
+        "[Interface]\nPrivateKey = {}\nAddress = 10.9.0.2/32\n[Peer]\nPublicKey = {}\nAllowedIPs = 10.0.0.0/8\n",
+        key("k"),
+        key("p")
+    );
+    for text in [full, small] {
+        let old = import_old("old-wg", &text);
+        let new = import(&["import", "old-wg"], &config(&old));
+        let settings = |uuid: &str| {
+            [
+                "wireguard.private-key",
+                "wireguard.listen-port",
+                "wireguard.mtu",
+                "wireguard.peers",
+                "ipv4",
+                "ipv6",
+            ]
+            .map(|name| nmcli(&["-s", "-g", name, "connection", "show", "uuid", uuid]))
+        };
+        assert_eq!(settings(&new), settings(&old));
+        assert!(settings(&old)[0] == key("k"));
+    }
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
+fn older_profiles_can_be_renamed_and_edited() {
+    sandboxed();
+    let uuid = import_old("older", &openvpn(""));
     assert_eq!(edit(&[&uuid, "newer"], ""), uuid);
     assert_eq!(field(&uuid, "connection.id"), "newer");
+
+    let text = config(&uuid).replace("192.0.2.1", "192.0.2.99");
+    let new = edit(&[&uuid, "newer"], &text);
+    assert!(field(&new, "vpn.data").contains("remote = 192.0.2.99:1337"));
+    assert_eq!(config(&new), text);
 }
 
 /// nmcli's editor sometimes claims that a change it just saved is not saved.
