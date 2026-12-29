@@ -7,14 +7,18 @@ import QtQuick.Layouts
 DialogListItem {
     id: root
     required property var profile
-    property bool expanded: false
     property bool confirmingDelete: false
     readonly property bool isOn: profile.state === "on"
     readonly property bool isConnecting: profile.state === "connecting"
     readonly property bool isError: profile.state === "error"
 
-    onClicked: expanded = !expanded
-    onExpandedChanged: confirmingDelete = false
+    signal menuRequested(real x, real y)
+    signal deleteAnswered(bool yes)
+
+    onClicked: menuRequested(horizontalPadding, height - verticalPadding)
+    altAction: event => menuRequested(event.x, event.y)
+    Keys.onMenuPressed: menuRequested(horizontalPadding, height - verticalPadding)
+    onConfirmingDeleteChanged: if (confirmingDelete) cancelButton.forceActiveFocus(Qt.TabFocusReason)
 
     VpnFocusRing {
         anchors.margins: 4
@@ -76,50 +80,23 @@ DialogListItem {
         }
 
         RowLayout {
-            // WireGuard configs already say which addresses go through the VPN
-            visible: root.expanded && !root.confirmingDelete && root.profile.type === "OpenVPN"
-            Layout.topMargin: 12
-            spacing: 10
-            StyledText {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                font.pixelSize: Appearance.font.pixelSize.smaller
-                color: Appearance.colors.colOnSurfaceVariant
-                text: Translation.tr("Only use for the VPN's own network")
-            }
-            VpnSwitch {
-                checked: root.profile.splitOnly
-                Accessible.name: Translation.tr("Only use for the VPN's own network")
-                onToggled: Vpn.setSplitOnly(root.profile.id, checked)
-            }
-        }
-
-        RowLayout {
-            visible: root.expanded
+            visible: root.confirmingDelete
             Layout.topMargin: 8
             StyledText {
                 Layout.fillWidth: true
-                visible: root.confirmingDelete
                 wrapMode: Text.Wrap
                 color: Appearance.colors.colOnSurfaceVariant
                 text: Translation.tr("Delete this profile?")
             }
-            Item {
-                Layout.fillWidth: true
-                visible: !root.confirmingDelete
-            }
             VpnButton {
-                visible: root.confirmingDelete
+                id: cancelButton
                 buttonText: Translation.tr("Cancel")
-                onClicked: root.confirmingDelete = false
+                onClicked: root.deleteAnswered(false)
             }
             VpnButton {
                 buttonText: Translation.tr("Delete")
                 colEnabled: Appearance.colors.colError
-                onClicked: {
-                    if (root.confirmingDelete) Vpn.remove(root.profile.id);
-                    else root.confirmingDelete = true;
-                }
+                onClicked: root.deleteAnswered(true)
             }
         }
     }

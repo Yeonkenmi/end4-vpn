@@ -114,6 +114,11 @@ pub fn remove(uuid: &str) -> Result<(), Problem> {
         uuid,
     ])
     .ok_or(Problem::NoSuchProfile)?;
+    // The sidebar checks this too, but the VPN may have been turned on in a terminal since.
+    let state = output(&["-g", "GENERAL.STATE", "connection", "show", "uuid", uuid]);
+    if state.is_some_and(|state| ["activating", "activated"].contains(&state.as_str())) {
+        return Err(Problem::StillOn);
+    }
     output(&["connection", "delete", "uuid", uuid]).ok_or(Problem::RemoveFailed)?;
 
     for file in certificate_files(&data) {

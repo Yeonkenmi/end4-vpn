@@ -147,6 +147,7 @@ Singleton {
         case "no_openvpn_plugin": return Translation.tr("Install networkmanager-openvpn first.");
         case "no_network_manager": return Translation.tr("NetworkManager isn't running.");
         case "save_failed": return Translation.tr("NetworkManager couldn't save this.");
+        case "still_on": return Translation.tr("Turn this VPN off first.");
         case "remove_failed": return Translation.tr("Couldn't delete this profile completely.");
         case "helper_failed": return Translation.tr("The VPN helper didn't start. Install end4-vpn again.");
         default: return Translation.tr("Not an OpenVPN or WireGuard config");

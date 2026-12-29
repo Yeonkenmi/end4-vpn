@@ -33,10 +33,16 @@ Item {
     function button(text) { return find(i => i.buttonText === text && i.colEnabled !== undefined, dialog()); }
     function row(name) { return find(i => i.profile?.name === name, dialog()); }
     function toggle(name) { return find(i => i.activeColor !== undefined, row(name)); }
+    function menu() { return find(i => i.objectName === "vpnMenu", dialog()); }
+    function menuItem(text) { return menu() ? find(i => i.buttonText === text, menu()) : null; }
     function field(hint) { return find(i => i.placeholderText === hint, dialog()); }
     function click(item, x) {
         if (!item) return check("item to click exists", false);
         input.mouseClick(item, x ?? item.width / 2, Math.min(item.height / 2, 24), Qt.LeftButton, Qt.NoModifier, 40);
+    }
+    function rightClick(item) {
+        if (!item) return check("item to right-click exists", false);
+        input.mouseClick(item, 60, 24, Qt.RightButton, Qt.NoModifier, 40);
     }
     function key(code) { input.keyClick(code, Qt.NoModifier, 40); }
     function check(name, ok) {

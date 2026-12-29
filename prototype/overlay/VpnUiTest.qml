@@ -19,14 +19,30 @@ VpnTest {
         () => { check("profile is saved", row("first") !== null); check("a new profile starts off", Vpn.active === null && Vpn.pending === null); click(toggle("first")); },
         () => { check("tile shows connecting", tile.statusText === "Connecting..."); },
         () => {}, () => {}, () => {}, () => {}, () => {},
-        () => { check("connected", Vpn.active?.name === "first"); check("tile shows the profile", tile.statusText === "first" && tile.toggled); Vpn.add("second", "[Interface]", "", ""); },
+        () => { check("connected", Vpn.active?.name === "first"); check("tile shows the profile", tile.statusText === "first" && tile.toggled); rightClick(row("first")); },
+        // A VPN that is on can't be deleted
+        () => { check("right click opens the menu", menuItem("Delete") !== null); check("delete is off while the VPN is on", !menuItem("Delete").enabled); check("and the menu says why", find(i => i.text === "Turn this VPN off first", menu()) !== null); key(Qt.Key_Escape); },
+        () => { check("escape closes only the menu", !menu() && dialog() !== null && app.dialogShown); Vpn.add("second", "[Interface]", "", ""); },
         () => { click(toggle("second")); },
         () => { check("only one VPN at a time", !toggle("first").checked && toggle("second").checked); click(toggle("second")); },
-        () => { check("switch turns it off", Vpn.active === null && Vpn.pending === null && !toggle("second").checked); click(row("second"), 60); },
+        () => { check("switch turns it off", Vpn.active === null && Vpn.pending === null && !toggle("second").checked); rightClick(row("second")); },
         // Deleting
-        () => {}, () => { click(button("Delete")); },
-        () => { check("delete asks first", row("second") !== null && button("Cancel") !== null); click(button("Cancel")); },
-        () => { check("cancel keeps the profile", row("second") !== null); click(button("Delete")); },
+        () => {
+            const box = find(i => i.objectName === "vpnMenuBox", menu()), corner = box.mapToItem(dialog(), 0, 0);
+            check("menu stays inside the dialog", corner.x >= (dialog().width - dialog().backgroundWidth) / 2 && corner.x + box.width <= (dialog().width + dialog().backgroundWidth) / 2);
+            check("WireGuard has no route switch", find(i => i.activeColor !== undefined, menu()) === null);
+            click(menuItem("Delete"));
+        },
+        () => { check("menu closes", !menu()); check("delete asks first", row("second") !== null && button("Cancel") !== null); click(button("Cancel")); },
+        () => { check("cancel keeps the profile", row("second") !== null && !button("Cancel")); rightClick(row("second")); },
+        () => { click(row("first"), 60); },
+        () => { check("a click next to the menu only closes it", !menu() && dialog() !== null); click(row("first"), 60); },
+        () => { check("left click opens the menu too", menuItem("Delete") !== null); const route = find(i => i.activeColor !== undefined, menu()); check("OpenVPN has the route switch", route?.checked === true); click(route); },
+        () => { check("route switch works", !row("first").profile.splitOnly); key(Qt.Key_Escape); },
+        () => { row("second").forceActiveFocus(Qt.TabFocusReason); key(Qt.Key_Menu); },
+        () => { check("menu key opens the menu", menuItem("Delete") !== null); key(Qt.Key_Tab); },
+        () => { check("tab stays inside the menu", area.Window.activeFocusItem === menuItem("Delete")); key(Qt.Key_Space); },
+        () => { check("cancel has the focus first", area.Window.activeFocusItem === button("Cancel")); },
         () => { click(button("Delete")); },
         () => { check("delete removes it", Vpn.profiles.length === 1); Vpn.add("a-very-long-profile-name-that-does-not-fit-in-the-dialog-at-all", "remote a", "", ""); },
         // Layout with long text
@@ -59,6 +75,9 @@ VpnTest {
             checkContrast("text", c.colOnSurfaceVariant, dialogColor, 4.5);
             checkContrast("buttons", c.colPrimary, dialogColor, 4.5);
             checkContrast("error text", c.colError, dialogColor, 4.5);
+            checkContrast("menu text", Appearance.m3colors.m3onSurface, Appearance.m3colors.m3surfaceContainerHighest, 4.5);
+            checkContrast("menu delete", c.colError, Appearance.m3colors.m3surfaceContainerHighest, 4.5);
+            checkContrast("menu hint", c.colOnSurfaceVariant, Appearance.m3colors.m3surfaceContainerHighest, 4.5);
             checkContrast("notice", c.colOnPrimaryContainer, c.colPrimaryContainer, 4.5);
             checkContrast("focus ring", c.colSecondary, dialogColor, 3);
             checkContrast("switch outline", Appearance.m3colors.m3outline, dialogColor, 3);

@@ -7,9 +7,10 @@ A VPN tile and dialog for the right sidebar of [end-4's Hyprland dots](https://g
 ## What it does
 
 - Adds a VPN from a pasted config or a `.ovpn` / `.conf` file, and asks for a username and password only if the config needs them.
+- Deletes a VPN from its menu: click or right-click it in the dialog. It has to be off first.
 - Keeps one VPN on at a time. Switching to another turns off the first.
 - Never connects by itself, not even after a reboot.
-- Sends only the VPN's own network through OpenVPN by default. A switch in the dialog changes that. WireGuard follows `AllowedIPs`.
+- Sends only the VPN's own network through OpenVPN by default. A switch in the VPN's menu changes that. WireGuard follows `AllowedIPs`.
 - Shows VPNs you connect or disconnect in a terminal through NetworkManager. An `openvpn` you started by hand is left alone, and the dialog tells you it is running.
 
 ## Requirements

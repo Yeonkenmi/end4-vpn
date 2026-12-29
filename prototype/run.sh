@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: run.sh [scene] [screenshot.png]
-# Scenes: list expanded empty connecting error manual off add add-ok add-bad tile-on tile-off tile-empty tile-connecting
+# Scenes: list menu menu-on delete empty connecting error manual off add add-ok add-bad tile-on tile-off tile-empty tile-connecting
 # VPN_TEST=ui runs the UI test instead. VPN_TEST=system runs the real service and helper, only
 # inside helper/tests/sandbox.sh. VPN_TEST=sidebar does the same in end4's real sidebar, set up
 # by install.sh. Tests and screenshots need xvfb-run.

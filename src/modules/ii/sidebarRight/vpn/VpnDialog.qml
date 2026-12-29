@@ -10,7 +10,8 @@ WindowDialog {
     backgroundHeight: 560
     property bool adding: false
     Component.onCompleted: if (Vpn.draft) adding = true
-    property string expandId: "" // Opens one row from the start
+    property string confirmId: "" // The profile that is about to be deleted
+    readonly property alias menu: menu
     property alias importView: importLoader.item
 
     onShowChanged: if (show) Vpn.refresh() // openvpn in a terminal starts without NetworkManager noticing
@@ -20,9 +21,11 @@ WindowDialog {
     property Item lastFocused: null
     onFocusedItemChanged: Qt.callLater(keepFocusInside)
 
+    readonly property Item focusArea: menu.visible ? menu : root
+
     function contains(item) {
-        while (item && item !== root) item = item.parent;
-        return item === root;
+        while (item && item !== focusArea) item = item.parent;
+        return item === focusArea;
     }
 
     function tabStops(item) {
@@ -37,11 +40,21 @@ WindowDialog {
             lastFocused = focusedItem;
             return;
         }
-        const stops = tabStops(root);
+        const stops = tabStops(focusArea);
         if (stops.length === 0) return;
         const wentBackwards = lastFocused === stops[0];
         const target = wentBackwards ? stops[stops.length - 1] : stops[0];
         target.forceActiveFocus(focusedItem.visualFocus ? Qt.TabFocusReason : Qt.OtherFocusReason);
+    }
+
+    VpnMenu {
+        id: menu
+        parent: root
+        anchors.fill: parent
+        z: 1
+        dialogWidth: root.backgroundWidth
+        dialogHeight: root.backgroundHeight
+        onDeleteRequested: id => root.confirmId = id
     }
 
     WindowDialogTitle {
@@ -121,7 +134,18 @@ WindowDialog {
             required property var modelData
             profile: modelData
             width: ListView.view.width
-            expanded: root.expandId === modelData.id
+            confirmingDelete: root.confirmId === modelData.id && !isOn && !isConnecting
+            onMenuRequested: (x, y) => {
+                root.confirmId = "";
+                menu.open(modelData.id, this, x, y);
+            }
+            onDeleteAnswered: yes => {
+                root.confirmId = "";
+                if (yes) Vpn.remove(modelData.id);
+            }
+            // Turning it on cancels the question
+            onIsConnectingChanged: if (root.confirmId === modelData.id) root.confirmId = ""
+            onIsOnChanged: if (root.confirmId === modelData.id) root.confirmId = ""
         }
     }
 

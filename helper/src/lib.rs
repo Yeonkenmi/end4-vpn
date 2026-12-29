@@ -44,6 +44,7 @@ pub enum Problem {
     NoOpenVpnPlugin,
     NoSuchProfile,
     SaveFailed,
+    StillOn,
     RemoveFailed,
     Offline,
     LoginFailed,

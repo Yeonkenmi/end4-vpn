@@ -216,6 +216,21 @@ fn remove_deletes_the_profile_and_its_certificates() {
 
 #[test]
 #[ignore = "needs tests/sandbox.sh"]
+fn a_profile_that_is_on_is_not_removed() {
+    sandboxed();
+    let uuid = import(&["import", "in-use"], &own_network_wireguard());
+    ok(&["connect", &uuid]);
+    let (code, out) = helper(&["remove", &uuid], "");
+    assert_eq!(code, Some(1));
+    assert!(out.contains("\"still_on\""), "{out}");
+    assert!(listed(&uuid).contains(r#""state":"on""#));
+
+    ok(&["disconnect", &uuid]);
+    ok(&["remove", &uuid]);
+}
+
+#[test]
+#[ignore = "needs tests/sandbox.sh"]
 fn remove_never_deletes_files_it_did_not_create() {
     sandboxed();
     let mine = "/root/mine.pem";

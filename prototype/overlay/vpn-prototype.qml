@@ -29,7 +29,7 @@ ShellRoot {
         if (scene === "empty" || scene === "tile-empty") Vpn.profiles = [];
         else if (scene === "connecting" || scene === "tile-connecting") Vpn.profiles = labIs({ state: "connecting" });
         else if (scene === "error") Vpn.profiles = labIs({ state: "error", error: "Couldn't reach the server. Check your internet, then try again." });
-        else if (scene === "list" || scene === "expanded" || scene === "tile-on") Vpn.profiles = labIs({ state: "on", address: "10.0.0.2" });
+        else if (scene === "list" || scene === "menu-on" || scene === "tile-on") Vpn.profiles = labIs({ state: "on", address: "10.0.0.2" });
         else Vpn.profiles = labIs({});
         Vpn.manualTunnel = scene === "manual";
     }
@@ -120,7 +120,8 @@ ShellRoot {
                 onLoaded: {
                     item.show = true;
                     item.forceActiveFocus();
-                    if (shell.scene === "expanded") item.expandId = "lab";
+                    if (shell.scene.startsWith("menu")) Qt.callLater(() => item.menu.open("lab", item, 120, 200));
+                    if (shell.scene === "delete") item.confirmId = "lab";
                     if (shell.scene.startsWith("add")) {
                         item.adding = true;
                         if (shell.scene === "add-ok") {

@@ -157,6 +157,7 @@ fn problem_json(problem: &Problem) -> String {
         Problem::NoOpenVpnPlugin => ("no_openvpn_plugin", ""),
         Problem::NoSuchProfile => ("no_such_profile", ""),
         Problem::SaveFailed => ("save_failed", ""),
+        Problem::StillOn => ("still_on", ""),
         Problem::RemoveFailed => ("remove_failed", ""),
         Problem::Offline => ("offline", ""),
         Problem::LoginFailed => ("login_failed", ""),

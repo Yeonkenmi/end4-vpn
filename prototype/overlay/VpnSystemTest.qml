@@ -24,10 +24,10 @@ VpnTest {
         () => { if (!field("Username")) return false; check("save waits for the login", !button("Save").enabled); field("Username").text = "me"; field("Password").text = "secret"; },
         () => { click(button("Save")); },
         () => { if (!row("ovpn")) return false; check("OpenVPN stays on its own network", row("ovpn").profile.splitOnly); click(toggle("ovpn")); },
-        () => { if (!Vpn.failed) return false; check("a failure is explained", Vpn.failed.name === "ovpn" && Vpn.failed.error.startsWith("No network")); check("tile shows the failure", tile.statusText === "Connection failed"); check("switch goes back off", !toggle("ovpn").checked); click(row("ovpn"), 60); },
-        () => {},
+        () => { if (!Vpn.failed) return false; check("a failure is explained", Vpn.failed.name === "ovpn" && Vpn.failed.error.startsWith("No network")); check("tile shows the failure", tile.statusText === "Connection failed"); check("switch goes back off", !toggle("ovpn").checked); },
         () => { Vpn.setSplitOnly(row("ovpn").profile.id, false); },
-        () => { if (row("ovpn").profile.splitOnly) return false; check("route can be changed", true); click(button("Delete")); },
+        () => { if (row("ovpn").profile.splitOnly) return false; check("route can be changed", true); rightClick(row("ovpn")); },
+        () => { click(menuItem("Delete")); },
         () => { click(button("Delete")); },
         () => { if (row("ovpn")) return false; check("delete removes it", Vpn.profiles.length === 1); tile.toggleModel.mainAction(); },
         () => { if (!Vpn.active) return false; check("tile connects the last used profile", Vpn.active.name === "wg"); }
