@@ -10,3 +10,4 @@ prototype/shots/*
 !prototype/shots/overview-*.png
 
 __pycache__/
+PLAN.md
