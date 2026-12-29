@@ -15,18 +15,15 @@ fn fill(start: &str, line: &str) -> Vec<u8> {
 #[test]
 fn largest_configs_finish_quickly() {
     let ovpn = "client\nremote a.example.com\n";
+    let key = "A".repeat(43) + "=";
+    let interface = format!("[Interface]\nPrivateKey = {key}\nAddress = 10.0.0.2\n");
+    let peer = format!("[Peer]\nPublicKey = {key}\n");
     let cases = [
         ("options", fill(ovpn, "verb 3\n")),
         ("blocks", fill(ovpn, "<ca>\n</ca>\n")),
         ("files", fill(ovpn, "ca a\ncert b\nkey c\n")),
         ("one long line", fill(ovpn, "a")),
-        (
-            "peers",
-            fill(
-                "[Interface]\nPrivateKey = FAKE\n",
-                "[Peer]\nPublicKey = FAKE\n",
-            ),
-        ),
+        ("peers", fill(&interface, &peer)),
     ];
     for (name, config) in cases {
         let start = Instant::now();

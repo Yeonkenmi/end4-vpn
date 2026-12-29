@@ -11,9 +11,23 @@ ColumnLayout {
     signal done()
     property alias configText: configField.text
     property alias profileName: nameField.text
-    readonly property var detected: Vpn.detect(configField.text)
-    readonly property bool unreadable: configField.text.trim().length > 0 && !detected
+    readonly property var detected: Vpn.inspection?.ok ? Vpn.inspection : null
+    readonly property string problem: Vpn.saveError || (Vpn.inspection && !detected ? Vpn.explain(Vpn.inspection) : "")
+    readonly property bool needsLogin: detected?.needs_login ?? false
     spacing: 12
+
+    // The config holds a private key, so nothing of it stays behind
+    Component.onCompleted: Vpn.inspect("")
+    Component.onDestruction: Vpn.inspect("")
+
+    Connections {
+        target: Vpn
+        function onSaved() { root.done(); }
+        function onFilePicked(name, text) {
+            configField.text = text;
+            if (nameField.text.trim().length === 0) nameField.text = name;
+        }
+    }
 
     // Follow the shell's theme, not the system one, so the outline stays visible
     component Field: MaterialTextField {
@@ -31,7 +45,7 @@ ColumnLayout {
         }
         VpnButton {
             buttonText: Translation.tr("Choose file")
-            onClicked: configField.text = "[Interface]\nPrivateKey = EXAMPLE\n" // Prototype: stands in for the file picker
+            onClicked: Vpn.pickFile()
         }
     }
 
@@ -47,25 +61,26 @@ ColumnLayout {
             font.pixelSize: Appearance.font.pixelSize.smaller
             wrapMode: TextEdit.WrapAnywhere
             inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+            onTextChanged: Vpn.inspect(text)
             KeyNavigation.priority: KeyNavigation.BeforeItem
             KeyNavigation.tab: nameField
         }
     }
 
     RowLayout {
-        visible: root.detected !== null || root.unreadable
+        visible: root.detected !== null || root.problem.length > 0
         spacing: 6
         MaterialSymbol {
-            text: root.unreadable ? "error" : "check_circle"
+            text: root.problem ? "error" : "check_circle"
             iconSize: Appearance.font.pixelSize.larger
-            color: root.unreadable ? Appearance.colors.colError : Appearance.colors.colPrimary
+            color: root.problem ? Appearance.colors.colError : Appearance.colors.colPrimary
         }
         StyledText {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             font.pixelSize: Appearance.font.pixelSize.smaller
-            color: root.unreadable ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
-            text: root.unreadable ? Translation.tr("Not an OpenVPN or WireGuard config") : Translation.tr("%1 config detected").arg(root.detected?.type ?? "")
+            color: root.problem ? Appearance.colors.colError : Appearance.colors.colOnSurfaceVariant
+            text: root.problem || Translation.tr("%1 config detected").arg(root.detected?.type === "openvpn" ? "OpenVPN" : "WireGuard")
         }
     }
 
@@ -76,13 +91,13 @@ ColumnLayout {
 
     Field {
         id: userField
-        visible: root.detected?.needsLogin ?? false
+        visible: root.needsLogin
         placeholderText: Translation.tr("Username")
     }
 
     Field {
         id: passwordField
-        visible: root.detected?.needsLogin ?? false
+        visible: root.needsLogin
         placeholderText: Translation.tr("Password")
         echoMode: TextInput.Password
         inputMethodHints: Qt.ImhSensitiveData
@@ -96,12 +111,9 @@ ColumnLayout {
         }
         VpnButton {
             buttonText: Translation.tr("Save")
-            enabled: root.detected !== null && nameField.text.trim().length > 0
-                && (!root.detected.needsLogin || (userField.text.length > 0 && passwordField.text.length > 0))
-            onClicked: {
-                Vpn.add(nameField.text.trim(), root.detected);
-                root.done();
-            }
+            enabled: root.detected !== null && !Vpn.saving && nameField.text.trim().length > 0
+                && (!root.needsLogin || (userField.text.length > 0 && passwordField.text.length > 0))
+            onClicked: Vpn.add(nameField.text.trim(), configField.text, root.needsLogin ? userField.text : "", root.needsLogin ? passwordField.text : "")
         }
     }
 }

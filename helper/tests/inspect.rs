@@ -1,14 +1,32 @@
 use end4_vpn_helper::{Kind, Problem, inspect};
 
 const OVPN: &str = "client\ndev tun\nremote vpn.example.com 1194 udp\n<ca>\nFAKE\n</ca>\n";
-const WG: &str = "[Interface]\nPrivateKey = FAKE\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = FAKE\nEndpoint = vpn.example.com:51820\nAllowedIPs = 0.0.0.0/0\n";
+/// Well-formed but fake. Built here because test.sh refuses anything key-shaped in git.
+fn key() -> String {
+    "A".repeat(43) + "="
+}
+
+fn wg() -> String {
+    let key = key();
+    format!(
+        "[Interface]
+PrivateKey = {key}
+Address = 10.0.0.2/32
+
+[Peer]
+PublicKey = {key}
+Endpoint = vpn.example.com:51820
+AllowedIPs = 0.0.0.0/0
+"
+    )
+}
 
 fn ovpn_with(line: &str) -> Vec<u8> {
     format!("{OVPN}{line}\n").into_bytes()
 }
 
 fn wg_with(line: &str) -> Vec<u8> {
-    WG.replace("[Peer]", &format!("{line}\n[Peer]"))
+    wg().replace("[Peer]", &format!("{line}\n[Peer]"))
         .into_bytes()
 }
 
@@ -22,7 +40,7 @@ fn recognizes_openvpn() {
 
 #[test]
 fn recognizes_wireguard() {
-    let report = inspect(WG.as_bytes()).unwrap();
+    let report = inspect(wg().as_bytes()).unwrap();
     assert_eq!(report.kind, Kind::WireGuard);
     assert!(!report.needs_login);
 }
@@ -31,7 +49,7 @@ fn recognizes_wireguard() {
 fn accepts_windows_line_endings_and_bom() {
     let ovpn = format!("\u{feff}{}", OVPN.replace('\n', "\r\n"));
     assert_eq!(inspect(ovpn.as_bytes()).unwrap().kind, Kind::OpenVpn);
-    let wg = format!("\u{feff}{}", WG.replace('\n', "\r\n"));
+    let wg = format!("\u{feff}{}", wg().replace('\n', "\r\n"));
     assert_eq!(inspect(wg.as_bytes()).unwrap().kind, Kind::WireGuard);
 }
 
@@ -149,18 +167,24 @@ fn reports_what_is_missing() {
         inspect(b"client\ndev tun\n"),
         Err(Problem::Missing("remote"))
     );
-    assert_eq!(
-        inspect(b"[Interface]\nAddress = 10.0.0.2/32\n"),
-        Err(Problem::Missing("PrivateKey"))
-    );
-    assert_eq!(
-        inspect(b"[Interface]\nPrivateKey = FAKE\n"),
-        Err(Problem::Missing("Peer"))
-    );
-    assert_eq!(
-        inspect(b"[Interface]\nPrivateKey = FAKE\n[Peer]\n"),
-        Err(Problem::Missing("PublicKey"))
-    );
+    let key = key();
+    for (config, name) in [
+        (
+            "[Interface]\nAddress = 10.0.0.2/32\n".to_owned(),
+            "PrivateKey",
+        ),
+        (format!("[Interface]\nPrivateKey = {key}\n"), "Address"),
+        (
+            format!("[Interface]\nPrivateKey = {key}\nAddress = 10.0.0.2\n"),
+            "Peer",
+        ),
+        (
+            format!("[Interface]\nPrivateKey = {key}\nAddress = 10.0.0.2\n[Peer]\n"),
+            "PublicKey",
+        ),
+    ] {
+        assert_eq!(inspect(config.as_bytes()), Err(Problem::Missing(name)));
+    }
 }
 
 #[test]
@@ -185,4 +209,53 @@ fn rejects_input_that_is_not_a_config() {
         inspect(&vec![b'a'; 1024 * 1024 + 1]),
         Err(Problem::TooLarge)
     );
+}
+
+#[test]
+fn rejects_malformed_wireguard_values() {
+    for (from, to, name) in [
+        (key(), "short".to_owned(), "PrivateKey"),
+        ("10.0.0.2/32".into(), "10.0.0.2/33".into(), "Address"),
+        (
+            "10.0.0.2/32".into(),
+            "10.0.0.2/32\nset ipv4.dns 1.1.1.1".into(),
+            "Interface",
+        ),
+        ("0.0.0.0/0".into(), "everything".into(), "AllowedIPs"),
+        (
+            "vpn.example.com:51820".into(),
+            "vpn.example.com".into(),
+            "Endpoint",
+        ),
+        (
+            "vpn.example.com:51820".into(),
+            "a b:51820".into(),
+            "Endpoint",
+        ),
+        (
+            "vpn.example.com:51820".into(),
+            "a,b:51820".into(),
+            "Endpoint",
+        ),
+    ] {
+        let config = wg().replacen(&from, &to, 1);
+        assert_eq!(
+            inspect(config.as_bytes()),
+            Err(Problem::Invalid(name)),
+            "{to}"
+        );
+    }
+}
+
+#[test]
+fn refuses_wireguard_routing_it_cannot_keep() {
+    assert_eq!(
+        inspect(&wg_with("Table = off")),
+        Err(Problem::Unsupported("Table"))
+    );
+    assert_eq!(
+        inspect(&wg_with("FwMark = 1")),
+        Err(Problem::Unsupported("FwMark"))
+    );
+    assert!(inspect(&wg_with("Table = auto")).is_ok());
 }

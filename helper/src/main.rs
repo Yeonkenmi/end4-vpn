@@ -1,39 +1,125 @@
 use std::io::{self, Read};
 use std::process::ExitCode;
 
+use end4_vpn_helper::network_manager::{self, Login, Saved};
+use end4_vpn_helper::profiles::{self, Profile, State};
 use end4_vpn_helper::{Kind, MAX_SIZE, Problem, Report, inspect};
+
+const USAGE: &str = "usage: end4-vpn-helper inspect < config
+       end4-vpn-helper import [--all-traffic] [--login] NAME < config
+           --login: the first two lines are the username and password
+       end4-vpn-helper list
+       end4-vpn-helper connect UUID
+       end4-vpn-helper disconnect UUID
+       end4-vpn-helper route UUID own|all
+       end4-vpn-helper remove UUID";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args != ["inspect"] {
-        eprintln!("usage: end4-vpn-helper inspect < config");
-        return ExitCode::from(2);
-    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
 
-    let mut input = Vec::new();
-    // One byte over the limit is enough to tell that the input is too large.
-    if let Err(error) = io::stdin()
-        .take(MAX_SIZE as u64 + 1)
-        .read_to_end(&mut input)
-    {
-        eprintln!("could not read the config: {error}");
-        return ExitCode::from(2);
-    }
+    let result = match args.as_slice() {
+        ["inspect"] => read_config().map(|input| inspect(&input).map(|r| report_json(&r))),
+        ["import", options @ .., name]
+            if !name.starts_with("--")
+                && options
+                    .iter()
+                    .all(|o| ["--all-traffic", "--login"].contains(o)) =>
+        {
+            let has = |option| options.contains(&option);
+            read_config().map(|input| import(&input, name, has("--all-traffic"), has("--login")))
+        }
+        ["list"] => Ok(profiles::list().map(|list| list_json(&list))),
+        ["connect", uuid] => Ok(done(profiles::connect(uuid))),
+        ["disconnect", uuid] => Ok(done(profiles::disconnect(uuid))),
+        ["route", uuid, "own"] => Ok(done(profiles::set_route(uuid, false))),
+        ["route", uuid, "all"] => Ok(done(profiles::set_route(uuid, true))),
+        ["remove", uuid] => Ok(done(network_manager::remove(uuid))),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
 
-    match inspect(&input) {
-        Ok(report) => {
-            println!("{}", report_json(&report));
+    match result {
+        Ok(Ok(json)) => {
+            println!("{json}");
             ExitCode::SUCCESS
         }
-        Err(problem) => {
+        Ok(Err(problem)) => {
             println!("{}", problem_json(&problem));
             ExitCode::FAILURE
+        }
+        Err(error) => {
+            eprintln!("could not read the config: {error}");
+            ExitCode::from(2)
         }
     }
 }
 
-// Every string printed below is a constant from this program, never text from the config,
-// so nothing needs escaping and no key can leak into the output.
+fn read_config() -> io::Result<Vec<u8>> {
+    let mut input = Vec::new();
+    // One byte over the limit is enough to tell that the input is too large.
+    io::stdin()
+        .take(MAX_SIZE as u64 + 1)
+        .read_to_end(&mut input)?;
+    Ok(input)
+}
+
+fn import(input: &[u8], name: &str, all_traffic: bool, login: bool) -> Result<String, Problem> {
+    let (login, config) = if login {
+        let (login, config) = Login::read(input)?;
+        (Some(login), config)
+    } else {
+        (None, input)
+    };
+    let Saved { uuid, needs_login } =
+        network_manager::import(config, name, all_traffic, login.as_ref())?;
+    Ok(format!(
+        "{{\"ok\":true,\"uuid\":\"{uuid}\",\"needs_login\":{needs_login}}}"
+    ))
+}
+
+fn done(result: Result<(), Problem>) -> Result<String, Problem> {
+    result.map(|()| "{\"ok\":true}".to_owned())
+}
+
+// Apart from profile names, every string printed below is a constant from this program or a
+// checked value, never text from the config, so no key can leak into the output.
+
+fn list_json(list: &[Profile]) -> String {
+    let profiles: Vec<String> = list
+        .iter()
+        .map(|p| {
+            let state = match p.state {
+                State::Off => "off",
+                State::Connecting => "connecting",
+                State::On => "on",
+            };
+            format!(
+                "{{\"id\":\"{}\",\"name\":{},\"type\":\"{}\",\"state\":\"{state}\",\"address\":{},\"split_only\":{},\"last_used\":{}}}",
+                p.uuid, json_string(&p.name), p.kind, json_string(&p.address), p.split_only, p.last_used
+            )
+        })
+        .collect();
+    format!(
+        "{{\"ok\":true,\"manual\":{},\"profiles\":[{}]}}",
+        profiles::manual_openvpn(),
+        profiles.join(",")
+    )
+}
+
+fn json_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out + "\""
+}
 
 fn report_json(report: &Report) -> String {
     let kind = match report.kind {
@@ -60,8 +146,23 @@ fn problem_json(problem: &Problem) -> String {
         Problem::Unrecognized => ("unrecognized", ""),
         Problem::Blocked(option) => ("blocked", *option),
         Problem::Missing(name) => ("missing", *name),
+        Problem::Invalid(name) => ("invalid", *name),
+        Problem::Unsupported(name) => ("unsupported", *name),
         Problem::UnclosedBlock => ("unclosed_block", ""),
         Problem::UnclosedQuote => ("unclosed_quote", ""),
+        Problem::BadName => ("bad_name", ""),
+        Problem::BadLogin => ("bad_login", ""),
+        Problem::NeedsFile(option) => ("needs_file", *option),
+        Problem::NoNetworkManager => ("no_network_manager", ""),
+        Problem::NoOpenVpnPlugin => ("no_openvpn_plugin", ""),
+        Problem::NoSuchProfile => ("no_such_profile", ""),
+        Problem::SaveFailed => ("save_failed", ""),
+        Problem::RemoveFailed => ("remove_failed", ""),
+        Problem::Offline => ("offline", ""),
+        Problem::LoginFailed => ("login_failed", ""),
+        Problem::Unreachable => ("unreachable", ""),
+        Problem::ConnectFailed => ("connect_failed", ""),
+        Problem::DisconnectFailed => ("disconnect_failed", ""),
     };
     format!("{{\"ok\":false,\"error\":\"{error}\",\"detail\":\"{detail}\"}}")
 }

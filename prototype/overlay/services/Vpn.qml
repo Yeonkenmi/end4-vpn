@@ -4,7 +4,7 @@ import QtQuick
 import Quickshell
 
 /**
- * PROTOTYPE: fake data only. Never calls nmcli or touches the network.
+ * Stands in for src/services/Vpn.qml: same interface, fake data. Never touches the network.
  * state: "off" | "connecting" | "on" | "error"
  */
 Singleton {
@@ -12,7 +12,13 @@ Singleton {
 
     property list<var> profiles: []
     property string lastId: ""
-    property bool manualTunnel: false // openvpn started outside NetworkManager
+    property bool manualTunnel: false
+    property string problem: ""
+    property var inspection: null
+    property bool saving: false
+    property string saveError: ""
+    signal saved()
+    signal filePicked(string name, string text)
 
     readonly property var active: profiles.find(p => p.state === "on") ?? null
     readonly property var pending: profiles.find(p => p.state === "connecting") ?? null
@@ -46,14 +52,22 @@ Singleton {
         profiles = profiles.filter(p => p.id !== id);
     }
 
-    function detect(text) {
-        if (/^\s*\[Interface\]/m.test(text) && /^\s*PrivateKey\s*=/m.test(text)) return { type: "WireGuard", needsLogin: false };
-        if (/^\s*remote\s+\S+/m.test(text)) return { type: "OpenVPN", needsLogin: /^\s*auth-user-pass\s*$/m.test(text) };
-        return null;
+    function refresh() {}
+    function pickFile() { filePicked("picked", "[Interface]\nPrivateKey = EXAMPLE\n"); }
+    function explain(answer) { return Translation.tr("Not an OpenVPN or WireGuard config"); }
+    function setSplitOnly(id, splitOnly) { patch(id, { splitOnly: splitOnly }); }
+
+    function inspect(text) {
+        if (text.trim().length === 0) inspection = null;
+        else if (/^\s*\[Interface\]/m.test(text)) inspection = { ok: true, type: "wireguard", needs_login: false };
+        else if (/^\s*remote\s+\S+/m.test(text)) inspection = { ok: true, type: "openvpn", needs_login: /^\s*auth-user-pass\s*$/m.test(text) };
+        else inspection = { ok: false, error: "unrecognized" };
     }
 
-    function add(name, info) {
-        profiles = [...profiles, { id: `${name}-${Date.now()}`, name: name, type: info.type, state: "off", address: "", error: "", splitOnly: info.type === "OpenVPN" }];
+    function add(name, text, user, password) {
+        const type = text.includes("[Interface]") ? "WireGuard" : "OpenVPN";
+        profiles = [...profiles, { id: `${name}-${Date.now()}`, name: name, type: type, state: "off", address: "", error: "", splitOnly: type === "OpenVPN" }];
+        saved();
     }
 
     Timer {

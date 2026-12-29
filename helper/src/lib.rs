@@ -1,6 +1,8 @@
 //! Reads a VPN config and decides whether it is safe to hand to NetworkManager.
 
+pub mod network_manager;
 mod openvpn;
+pub mod profiles;
 mod wireguard;
 
 pub const MAX_SIZE: usize = 1024 * 1024;
@@ -29,8 +31,25 @@ pub enum Problem {
     /// The option would run a program or load code.
     Blocked(&'static str),
     Missing(&'static str),
+    Invalid(&'static str),
+    /// Valid, but NetworkManager would behave differently from what the config asks for.
+    Unsupported(&'static str),
     UnclosedBlock,
     UnclosedQuote,
+    BadName,
+    BadLogin,
+    /// The option points to a file that is not part of the config.
+    NeedsFile(&'static str),
+    NoNetworkManager,
+    NoOpenVpnPlugin,
+    NoSuchProfile,
+    SaveFailed,
+    RemoveFailed,
+    Offline,
+    LoginFailed,
+    Unreachable,
+    ConnectFailed,
+    DisconnectFailed,
 }
 
 pub fn inspect(input: &[u8]) -> Result<Report, Problem> {

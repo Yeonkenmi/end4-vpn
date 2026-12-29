@@ -60,7 +60,7 @@ DialogListItem {
                     textFormat: Text.PlainText
                     text: root.isError ? root.profile.error
                         : root.isConnecting ? Translation.tr("Connecting...")
-                        : root.isOn ? `${root.profile.type} • ${root.profile.address}`
+                        : root.isOn && root.profile.address ? `${root.profile.type} • ${root.profile.address}`
                         : root.profile.type
                 }
             }
@@ -76,7 +76,8 @@ DialogListItem {
         }
 
         RowLayout {
-            visible: root.expanded && !root.confirmingDelete
+            // WireGuard configs already say which addresses go through the VPN
+            visible: root.expanded && !root.confirmingDelete && root.profile.type === "OpenVPN"
             Layout.topMargin: 12
             spacing: 10
             StyledText {
@@ -89,7 +90,7 @@ DialogListItem {
             VpnSwitch {
                 checked: root.profile.splitOnly
                 Accessible.name: Translation.tr("Only use for the VPN's own network")
-                onToggled: Vpn.patch(root.profile.id, { splitOnly: checked })
+                onToggled: Vpn.setSplitOnly(root.profile.id, checked)
             }
         }
 
