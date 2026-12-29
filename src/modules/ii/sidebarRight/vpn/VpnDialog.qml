@@ -9,6 +9,7 @@ WindowDialog {
     id: root
     backgroundHeight: 560
     property bool adding: false
+    Component.onCompleted: if (Vpn.draft) adding = true
     property string expandId: "" // Opens one row from the start
     property alias importView: importLoader.item
 

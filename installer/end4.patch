@@ -1,0 +1,109 @@
+--- a/modules/ii/sidebarRight/quickToggles/AbstractQuickPanel.qml
++++ b/modules/ii/sidebarRight/quickToggles/AbstractQuickPanel.qml
+@@ -12,4 +12,5 @@
+     signal openBluetoothDialog()
+     signal openNightLightDialog()
+     signal openWifiDialog()
++    signal openVpnDialog()
+ }
+--- a/modules/ii/sidebarRight/quickToggles/AndroidQuickPanel.qml
++++ b/modules/ii/sidebarRight/quickToggles/AndroidQuickPanel.qml
+@@ -29,7 +29,7 @@
+     readonly property real baseCellHeight: 56
+ 
+     // Toggles
+-    readonly property list<string> availableToggleTypes: ["network", "bluetooth", "idleInhibitor", "easyEffects", "nightLight", "darkMode", "cloudflareWarp", "gameMode", "screenSnip", "colorPicker", "onScreenKeyboard", "mic", "audio", "notifications", "powerProfile","musicRecognition", "antiFlashbang"]
++    readonly property list<string> availableToggleTypes: ["network", "bluetooth", "idleInhibitor", "easyEffects", "nightLight", "darkMode", "cloudflareWarp", "gameMode", "screenSnip", "colorPicker", "onScreenKeyboard", "mic", "audio", "notifications", "powerProfile","musicRecognition", "antiFlashbang", "vpn"]
+     readonly property int columns: Config.options.sidebar.quickToggles.android.columns
+     readonly property list<var> toggles: Config.ready ? Config.options.sidebar.quickToggles.android.toggles : []
+     readonly property list<var> toggleRows: toggleRowsForList(toggles)
+@@ -106,6 +106,7 @@
+                             onOpenBluetoothDialog: root.openBluetoothDialog()
+                             onOpenNightLightDialog: root.openNightLightDialog()
+                             onOpenWifiDialog: root.openWifiDialog()
++                            onOpenVpnDialog: root.openVpnDialog()
+                         }
+                     }
+                 }
+--- a/modules/ii/sidebarRight/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
++++ b/modules/ii/sidebarRight/quickToggles/androidStyle/AndroidToggleDelegateChooser.qml
+@@ -19,6 +19,7 @@
+     signal openBluetoothDialog()
+     signal openNightLightDialog()
+     signal openWifiDialog()
++    signal openVpnDialog()
+ 
+     role: "type"
+ 
+@@ -260,4 +261,20 @@
+         cellSpacing: root.spacing
+         cellSize: modelData.size
+     } }
++
++    DelegateChoice { roleValue: "vpn"; AndroidVpnToggle {
++        required property int index
++        required property var modelData
++        buttonIndex: root.startingIndex + index
++        buttonData: modelData
++        editMode: root.editMode
++        expandedSize: modelData.size > 1
++        baseCellWidth: root.baseCellWidth
++        baseCellHeight: root.baseCellHeight
++        cellSpacing: root.spacing
++        cellSize: modelData.size
++        onOpenMenu: {
++            root.openVpnDialog()
++        }
++    } }
+ }
+--- a/modules/ii/sidebarRight/SidebarRightContent.qml
++++ b/modules/ii/sidebarRight/SidebarRightContent.qml
+@@ -15,6 +15,7 @@
+ import qs.modules.ii.sidebarRight.bluetoothDevices
+ import qs.modules.ii.sidebarRight.nightLight
+ import qs.modules.ii.sidebarRight.volumeMixer
++import qs.modules.ii.sidebarRight.vpn
+ import qs.modules.ii.sidebarRight.wifiNetworks
+ 
+ Item {
+@@ -27,6 +28,8 @@
+     property bool showBluetoothDialog: false
+     property bool showNightLightDialog: false
+     property bool showWifiDialog: false
++    property bool showVpnDialog: false
++    Component.onCompleted: if (Vpn.draft) showVpnDialog = true
+     property bool editMode: false
+ 
+     Connections {
+@@ -37,6 +40,9 @@
+                 root.showBluetoothDialog = false;
+                 root.showAudioOutputDialog = false;
+                 root.showAudioInputDialog = false;
++                root.showVpnDialog = false;
++            } else if (Vpn.draft) {
++                root.showVpnDialog = true;
+             }
+         }
+     }
+@@ -153,6 +159,11 @@
+         }
+     }
+ 
++    ToggleDialog {
++        shownPropertyString: "showVpnDialog"
++        dialog: VpnDialog {}
++    }
++
+     component ToggleDialog: Loader {
+         id: toggleDialogLoader
+         required property string shownPropertyString
+@@ -204,6 +215,9 @@
+             function onOpenWifiDialog() {
+                 root.showWifiDialog = true;
+             }
++            function onOpenVpnDialog() {
++                root.showVpnDialog = true;
++            }
+         }
+     }
+ 

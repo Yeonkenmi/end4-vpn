@@ -95,7 +95,7 @@ ShellRoot {
                     }
                     ButtonGroup {
                         spacing: 6
-                        AndroidQuickToggleButton {
+                        AndroidVpnToggle {
                             id: vpnTile
                             buttonIndex: 0
                             buttonData: ({ type: "vpn" })
@@ -105,17 +105,6 @@ ShellRoot {
                             baseCellHeight: 56
                             cellSpacing: 6
                             onOpenMenu: shell.dialogShown = true
-                            toggleModel: QuickToggleModel {
-                                name: Translation.tr("VPN")
-                                icon: Vpn.materialSymbol
-                                toggled: Vpn.active !== null
-                                statusText: Vpn.active?.name ?? (Vpn.pending ? Translation.tr("Connecting...") : Vpn.failed ? Translation.tr("Connection failed") : Vpn.profiles.length === 0 ? Translation.tr("Not set up") : Translation.tr("Not connected"))
-                                hasMenu: true
-                                mainAction: () => {
-                                    if (Vpn.profiles.length === 0) shell.dialogShown = true;
-                                    else Vpn.toggleLast();
-                                }
-                            }
                         }
                     }
                 }

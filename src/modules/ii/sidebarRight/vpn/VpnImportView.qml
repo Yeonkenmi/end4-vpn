@@ -17,16 +17,24 @@ ColumnLayout {
     spacing: 12
 
     // The config holds a private key, so nothing of it stays behind
-    Component.onCompleted: Vpn.inspect("")
+    Component.onCompleted: {
+        Vpn.inspect("");
+        takeDraft();
+    }
     Component.onDestruction: Vpn.inspect("")
 
     Connections {
         target: Vpn
         function onSaved() { root.done(); }
-        function onFilePicked(name, text) {
-            configField.text = text;
-            if (nameField.text.trim().length === 0) nameField.text = name;
-        }
+        function onDraftChanged() { root.takeDraft(); }
+    }
+
+    function takeDraft() {
+        if (!Vpn.draft) return;
+        const { name, text } = Vpn.draft;
+        Vpn.draft = null;
+        configField.text = text;
+        if (nameField.text.trim().length === 0) nameField.text = name;
     }
 
     // Follow the shell's theme, not the system one, so the outline stays visible

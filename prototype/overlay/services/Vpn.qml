@@ -18,7 +18,7 @@ Singleton {
     property bool saving: false
     property string saveError: ""
     signal saved()
-    signal filePicked(string name, string text)
+    property var draft: null
 
     readonly property var active: profiles.find(p => p.state === "on") ?? null
     readonly property var pending: profiles.find(p => p.state === "connecting") ?? null
@@ -53,7 +53,7 @@ Singleton {
     }
 
     function refresh() {}
-    function pickFile() { filePicked("picked", "[Interface]\nPrivateKey = EXAMPLE\n"); }
+    function pickFile() { draft = { name: "picked", text: "[Interface]\nPrivateKey = EXAMPLE\n" }; }
     function explain(answer) { return Translation.tr("Not an OpenVPN or WireGuard config"); }
     function setSplitOnly(id, splitOnly) { patch(id, { splitOnly: splitOnly }); }
 

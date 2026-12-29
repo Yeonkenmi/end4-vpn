@@ -2,6 +2,7 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs
 import Quickshell
 import Quickshell.Io
 
@@ -38,8 +39,8 @@ Singleton {
     property var inspection: null // { ok, type, needs_login, error, detail }
     property bool saving: false
     property string saveError: ""
+    property var draft: null // { name, text } from the file picker, until the add view takes it
     signal saved()
-    signal filePicked(string name, string text)
 
     function connect(id) {
         failedId = "";
@@ -277,7 +278,11 @@ Singleton {
     FileView {
         id: pickedFile
         printErrors: false
-        onLoaded: root.filePicked(path.split("/").pop().replace(/\.(ovpn|conf)$/i, ""), text())
+        onLoaded: {
+            root.draft = { name: path.split("/").pop().replace(/\.(ovpn|conf)$/i, ""), text: text() };
+            // The sidebar closes when the file picker takes the focus
+            GlobalStates.sidebarRightOpen = true;
+        }
         onLoadFailed: root.saveError = Translation.tr("Couldn't open that file.")
     }
 }
