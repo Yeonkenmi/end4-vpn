@@ -115,3 +115,7 @@ It needs `xvfb-run` (from `xorg-server-xvfb`). The tests start their own Network
 ```bash
 git config core.hooksPath .githooks
 ```
+
+## License
+
+[GPL-3.0](LICENSE), the same as dots-hyprland. `installer/end4.patch` contains parts of its code.
